@@ -1,0 +1,20 @@
+{
+  "name": "git-ssh",
+  "version": "1.0.0",
+  "description": "",
+  "homepage": "https://github.com/DemetrianTitus00/git-ssh#readme",
+  "bugs": {
+    "url": "https://github.com/DemetrianTitus00/git-ssh/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DemetrianTitus00/git-ssh.git"
+  },
+  "license": "ISC",
+  "author": "Demetrian Titus",
+  "type": "commonjs",
+  "main": "./src/index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  }
+}
