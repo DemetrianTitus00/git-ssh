@@ -1,87 +1,172 @@
-import inquirer from "inquirer";
+import path from "node:path";
+
+import { input, select, confirm } from "@inquirer/prompts";
 import chalk from "chalk";
 
+import { KNOWN_HOSTS, resolveHost, hostAlias, keyName } from "../services/hosts.js";
+import { ProfileStore, isValidProfileName } from "../services/profiles.js";
 import {
-  configureGit
-} from "../services/git.js";
-
-import {
+  sshDir,
+  keyExists,
   generateSSHKey,
   registerSSHKey,
-  getPublicKey
+  getPublicKey,
+  verifyConnection
 } from "../services/ssh.js";
-
+import { saveHostBlock } from "../services/sshConfig.js";
 import {
-  updateSSHConfig,
-  getHostInfo
-} from "../services/config.js";
+  getGitConfigValue,
+  setIdentity,
+  writeProfileGitconfig,
+  bindDirectory
+} from "../services/git.js";
 
-export default async function () {
-  const answers = await inquirer.prompt([
-    {
-      type: "list",
-      name: "scope",
-      message: "Configuration scope",
-      choices: ["global", "local"]
-    },
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    {
-      type: "input",
-      name: "name",
-      message: "Git name"
-    },
+export default async function initCommand() {
+  const store = new ProfileStore();
+  const existing = await store.load();
 
-    {
-      type: "input",
-      name: "email",
-      message: "Git email"
-    },
-
-    {
-      type: "list",
-      name: "host",
-      message: "Git host",
-      choices: [
-        "github.com",
-        "gitlab.com",
-        "bitbucket.org",
-        "custom"
-      ]
+  const profileName = await input({
+    message: "Profile name (e.g. personal, work)",
+    validate: (value) => {
+      if (!isValidProfileName(value)) {
+        return "Use lowercase letters, digits and dashes, starting with a letter or digit.";
+      }
+      if (existing[value]) return `Profile "${value}" already exists.`;
+      return true;
     }
-  ]);
+  });
 
-  await configureGit(
-    answers.scope,
-    answers.name,
-    answers.email
-  );
+  const gitName = await input({
+    message: "Git name",
+    default: (await getGitConfigValue("user.name")) ?? undefined,
+    validate: (value) => value.trim() !== "" || "Name cannot be empty."
+  });
 
-  const hostInfo = getHostInfo(answers.host);
+  const gitEmail = await input({
+    message: "Git email",
+    default: (await getGitConfigValue("user.email")) ?? undefined,
+    validate: (value) => EMAIL_RE.test(value) || "Enter a valid email address."
+  });
 
-  const keyPath = await generateSSHKey(
-    answers.email,
-    hostInfo.keyName
-  );
+  const hostChoice = await select({
+    message: "Git host",
+    choices: [...Object.keys(KNOWN_HOSTS), "custom"].map((value) => ({ value }))
+  });
 
-  await registerSSHKey(keyPath);
+  const customHostname =
+    hostChoice === "custom"
+      ? await input({
+          message: "Hostname (e.g. git.company.com)",
+          validate: (value) => value.trim() !== "" || "Hostname cannot be empty."
+        })
+      : undefined;
 
-  await updateSSHConfig(
-    hostInfo.alias,
-    hostInfo.hostname,
-    keyPath
-  );
+  const host = resolveHost(hostChoice, customHostname);
+  const alias = hostAlias(host, profileName);
+  const keyPath = path.join(sshDir(), keyName(host, profileName));
 
-  const publicKey = await getPublicKey(keyPath);
+  let reusedKey = false;
+  if (await keyExists(keyPath)) {
+    const reuse = await confirm({
+      message: `A key already exists at ${keyPath}. Reuse it?`
+    });
+    if (!reuse) {
+      console.log(
+        chalk.yellow(
+          "Aborted — pick a different profile name, or move the existing key first."
+        )
+      );
+      return;
+    }
+    reusedKey = true;
+  } else {
+    await generateSSHKey(gitEmail, keyPath);
+    console.log(chalk.green(`✓ Generated key ${keyPath}`));
+  }
 
-  console.log(
-    chalk.green("\nSSH Public Key:\n")
-  );
+  await saveHostBlock(alias, host.hostname, keyPath);
+  console.log(chalk.green(`✓ SSH config: Host ${alias} → ${host.hostname}`));
 
-  console.log(publicKey);
+  const profile = {
+    name: profileName,
+    host: hostChoice,
+    hostname: host.hostname,
+    alias,
+    keyPath,
+    gitName,
+    gitEmail,
+    settingsUrl: host.settingsUrl,
+    createdAt: new Date().toISOString()
+  };
 
-  console.log(
-    chalk.blue("\nAdd your key here:")
-  );
+  profile.gitconfigPath = await writeProfileGitconfig(profile);
 
-  console.log(hostInfo.settingsUrl);
+  const bindDir = await confirm({
+    message:
+      "Bind a directory to this profile? (repos inside it automatically use this identity and key)"
+  });
+
+  if (bindDir) {
+    const directory = await input({
+      message: "Directory to bind (e.g. C:\\work or ~/work)",
+      validate: (value) => value.trim() !== "" || "Directory cannot be empty."
+    });
+    profile.directory = await bindDirectory(directory, profile.gitconfigPath);
+    console.log(chalk.green(`✓ Repos under ${profile.directory} now use "${profileName}"`));
+  }
+
+  const makeDefault = await confirm({
+    message: "Also set this identity as your global git default?",
+    default: false
+  });
+  if (makeDefault) {
+    await setIdentity("global", gitName, gitEmail);
+    console.log(chalk.green("✓ Global git identity updated"));
+  }
+
+  const agent = await registerSSHKey(keyPath);
+  if (!agent.added) {
+    console.log(chalk.yellow(`! Key not added to ssh-agent. ${agent.hint}`));
+    console.log(chalk.dim("  (Not blocking — the SSH config pins the key via IdentityFile.)"));
+  }
+
+  await store.add(profile);
+
+  if (!reusedKey) {
+    console.log(chalk.green("\nSSH Public Key:\n"));
+    console.log(await getPublicKey(keyPath));
+    if (profile.settingsUrl) {
+      console.log(chalk.blue("Add your key here:"));
+      console.log(profile.settingsUrl + "\n");
+    } else {
+      console.log(chalk.blue(`Add your key to your account settings on ${host.hostname}\n`));
+    }
+  }
+
+  const testNow = await confirm({
+    message: `Test the connection now? (requires the key to be registered on ${host.hostname})`
+  });
+
+  if (testNow) {
+    const result = await verifyConnection(alias);
+    if (result.ok) {
+      console.log(chalk.green(`✓ Authenticated with ${host.hostname}`));
+    } else {
+      console.log(chalk.red(`✗ Authentication failed:`));
+      console.log(chalk.dim(result.output));
+      console.log(chalk.dim(`Retry later with: git-ssh test ${profileName}`));
+    }
+  }
+
+  console.log(chalk.bold(`\nProfile "${profileName}" ready. Clone with:`));
+  console.log(`  git clone git@${alias}:owner/repo.git`);
+  if (profile.directory) {
+    console.log(
+      chalk.dim(
+        `  (inside ${profile.directory} plain git@${host.hostname} URLs are rewritten automatically)`
+      )
+    );
+  }
 }
