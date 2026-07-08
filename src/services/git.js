@@ -1,20 +1,83 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
 import exec from "../utils/exec.js";
 
-export async function configureGit(
-  scope,
-  name,
-  email
-) {
-  const flag =
-    scope === "global"
-      ? "--global"
-      : "";
+export async function getGitConfigValue(key, scope = "--global") {
+  try {
+    const { stdout } = await exec("git", ["config", scope, "--get", key]);
+    return stdout.trim() || null;
+  } catch {
+    return null;
+  }
+}
 
-  await exec(
-    `git config ${flag} user.name "${name}"`
-  );
+export async function setIdentity(scope, name, email) {
+  const flag = scope === "global" ? "--global" : "--local";
+  await exec("git", ["config", flag, "user.name", name]);
+  await exec("git", ["config", flag, "user.email", email]);
+}
 
-  await exec(
-    `git config ${flag} user.email "${email}"`
-  );
+export async function isInsideGitRepo() {
+  try {
+    await exec("git", ["rev-parse", "--is-inside-work-tree"]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function profileGitconfigPath(profileName) {
+  return path.join(os.homedir(), ".config", "git-ssh", `gitconfig-${profileName}`);
+}
+
+/**
+ * Normalize a directory for git's includeIf gitdir matcher: absolute,
+ * forward slashes, trailing slash. Pure, exported for tests.
+ */
+export function normalizeGitDir(dir) {
+  let normalized = path.resolve(dir).replace(/\\/g, "/");
+  if (!normalized.endsWith("/")) normalized += "/";
+  return normalized;
+}
+
+/**
+ * Write the per-profile gitconfig: identity plus a url.insteadOf rewrite
+ * so plain git@<host> clone URLs use the profile's SSH alias (and key)
+ * inside bound directories.
+ */
+export async function writeProfileGitconfig(profile) {
+  const configPath = profileGitconfigPath(profile.name);
+
+  const content = [
+    "# Managed by git-ssh — regenerated on profile changes",
+    "[user]",
+    `\tname = ${profile.gitName}`,
+    `\temail = ${profile.gitEmail}`,
+    `[url "git@${profile.alias}:"]`,
+    `\tinsteadOf = git@${profile.hostname}:`,
+    ""
+  ].join("\n");
+
+  await fs.mkdir(path.dirname(configPath), { recursive: true });
+  await fs.writeFile(configPath, content, "utf8");
+
+  return configPath;
+}
+
+export async function bindDirectory(directory, gitconfigPath) {
+  const dir = normalizeGitDir(directory);
+  const key = `includeIf.gitdir:${dir}.path`;
+  await exec("git", ["config", "--global", key, gitconfigPath.replace(/\\/g, "/")]);
+  return dir;
+}
+
+export async function unbindDirectory(directory) {
+  const key = `includeIf.gitdir:${directory}.path`;
+  try {
+    await exec("git", ["config", "--global", "--unset", key]);
+  } catch {
+    // Binding already gone — nothing to unbind.
+  }
 }
