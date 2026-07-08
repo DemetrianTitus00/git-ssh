@@ -12,7 +12,7 @@ export function buildHostBlock(alias, hostname, keyPath) {
     `Host ${alias}`,
     `    HostName ${hostname}`,
     "    User git",
-    `    IdentityFile ${keyPath}`,
+    `    IdentityFile "${keyPath}"`,
     "    IdentitiesOnly yes"
   ].join("\n");
 }

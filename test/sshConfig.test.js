@@ -11,6 +11,11 @@ import {
 const BLOCK_A = buildHostBlock("github-work", "github.com", "/keys/work");
 const BLOCK_B = buildHostBlock("gitlab-home", "gitlab.com", "/keys/home");
 
+test("IdentityFile path is quoted so spaces do not break parsing", () => {
+  const block = buildHostBlock("github-work", "github.com", "C:/Users/Jean Dupont/.ssh/id");
+  assert.ok(block.includes('IdentityFile "C:/Users/Jean Dupont/.ssh/id"'));
+});
+
 test("appends a block to empty content", () => {
   const result = upsertHostBlock("", "github-work", BLOCK_A);
   assert.equal(result, BLOCK_A + "\n");
