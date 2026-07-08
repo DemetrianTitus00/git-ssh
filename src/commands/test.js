@@ -2,6 +2,7 @@ import chalk from "chalk";
 
 import { ProfileStore } from "../services/profiles.js";
 import { verifyConnection } from "../services/ssh.js";
+import { requireProfile } from "./_shared.js";
 
 async function testOne(profile) {
   const result = await verifyConnection(profile.alias);
@@ -18,13 +19,8 @@ export default async function testCommand(profileName) {
   const store = new ProfileStore();
 
   if (profileName) {
-    const profile = await store.get(profileName);
-    if (!profile) {
-      console.log(chalk.red(`No profile named "${profileName}". See: git-ssh list`));
-      process.exitCode = 1;
-      return;
-    }
-    await testOne(profile);
+    const profile = await requireProfile(store, profileName);
+    if (profile) await testOne(profile);
     return;
   }
 

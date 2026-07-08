@@ -3,7 +3,13 @@ import path from "node:path";
 import { input, select, confirm } from "@inquirer/prompts";
 import chalk from "chalk";
 
-import { KNOWN_HOSTS, resolveHost, hostAlias, keyName } from "../services/hosts.js";
+import {
+  KNOWN_HOSTS,
+  resolveHost,
+  hostAlias,
+  keyName,
+  isValidHostname
+} from "../services/hosts.js";
 import { ProfileStore, isValidProfileName } from "../services/profiles.js";
 import {
   sshDir,
@@ -20,6 +26,7 @@ import {
   writeProfileGitconfig,
   bindDirectory
 } from "../services/git.js";
+import { hasControlChars } from "../utils/validate.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -41,7 +48,13 @@ export default async function initCommand() {
   const gitName = await input({
     message: "Git name",
     default: (await getGitConfigValue("user.name")) ?? undefined,
-    validate: (value) => value.trim() !== "" || "Name cannot be empty."
+    validate: (value) => {
+      if (value.trim() === "") return "Name cannot be empty.";
+      if (hasControlChars(value)) {
+        return "Name cannot contain control characters or line breaks.";
+      }
+      return true;
+    }
   });
 
   const gitEmail = await input({
@@ -59,7 +72,10 @@ export default async function initCommand() {
     hostChoice === "custom"
       ? await input({
           message: "Hostname (e.g. git.company.com)",
-          validate: (value) => value.trim() !== "" || "Hostname cannot be empty."
+          validate: (value) => {
+            if (value.trim() === "") return "Hostname cannot be empty.";
+            return isValidHostname(value.trim()) || "Enter a valid hostname (letters, digits, dots and hyphens).";
+          }
         })
       : undefined;
 
@@ -67,8 +83,13 @@ export default async function initCommand() {
   const alias = hostAlias(host, profileName);
   const keyPath = path.join(sshDir(), keyName(host, profileName));
 
-  let reusedKey = false;
-  if (await keyExists(keyPath)) {
+  // ---- Gather every decision before touching the system ----------------
+  // All interactive prompts happen here. A Ctrl+C at any prompt aborts
+  // before a single file is written, so the tool never leaves an orphaned
+  // SSH host block, gitconfig or global includeIf that list/remove can't
+  // see. Nothing below this line prompts; nothing above it mutates state.
+  const keyPresent = await keyExists(keyPath);
+  if (keyPresent) {
     const reuse = await confirm({
       message: `A key already exists at ${keyPath}. Reuse it?`
     });
@@ -80,8 +101,31 @@ export default async function initCommand() {
       );
       return;
     }
-    reusedKey = true;
-  } else {
+  }
+
+  const bindDir = await confirm({
+    message:
+      "Bind a directory to this profile? (repos inside it automatically use this identity and key)"
+  });
+  const directory = bindDir
+    ? await input({
+        message: "Directory to bind (e.g. C:\\work or ~/work)",
+        validate: (value) => value.trim() !== "" || "Directory cannot be empty."
+      })
+    : null;
+
+  const makeDefault = await confirm({
+    message: "Also set this identity as your global git default?",
+    default: false
+  });
+
+  const testNow = await confirm({
+    message: `Test the connection now? (requires the key to be registered on ${host.hostname})`
+  });
+
+  // ---- Apply: from here on we mutate the system, no more prompts --------
+  const reusedKey = keyPresent;
+  if (!reusedKey) {
     await generateSSHKey(gitEmail, keyPath);
     console.log(chalk.green(`✓ Generated key ${keyPath}`));
   }
@@ -103,24 +147,11 @@ export default async function initCommand() {
 
   profile.gitconfigPath = await writeProfileGitconfig(profile);
 
-  const bindDir = await confirm({
-    message:
-      "Bind a directory to this profile? (repos inside it automatically use this identity and key)"
-  });
-
-  if (bindDir) {
-    const directory = await input({
-      message: "Directory to bind (e.g. C:\\work or ~/work)",
-      validate: (value) => value.trim() !== "" || "Directory cannot be empty."
-    });
+  if (directory) {
     profile.directory = await bindDirectory(directory, profile.gitconfigPath);
     console.log(chalk.green(`✓ Repos under ${profile.directory} now use "${profileName}"`));
   }
 
-  const makeDefault = await confirm({
-    message: "Also set this identity as your global git default?",
-    default: false
-  });
   if (makeDefault) {
     await setIdentity("global", gitName, gitEmail);
     console.log(chalk.green("✓ Global git identity updated"));
@@ -144,10 +175,6 @@ export default async function initCommand() {
       console.log(chalk.blue(`Add your key to your account settings on ${host.hostname}\n`));
     }
   }
-
-  const testNow = await confirm({
-    message: `Test the connection now? (requires the key to be registered on ${host.hostname})`
-  });
 
   if (testNow) {
     const result = await verifyConnection(alias);

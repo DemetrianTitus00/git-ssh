@@ -2,18 +2,14 @@ import chalk from "chalk";
 
 import { ProfileStore } from "../services/profiles.js";
 import { isInsideGitRepo, setIdentity } from "../services/git.js";
+import { requireProfile } from "./_shared.js";
 
 export default async function useCommand(profileName) {
-  const profile = await new ProfileStore().get(profileName);
-
-  if (!profile) {
-    console.log(chalk.red(`No profile named "${profileName}". See: git-ssh list`));
-    process.exitCode = 1;
-    return;
-  }
+  const profile = await requireProfile(new ProfileStore(), profileName);
+  if (!profile) return;
 
   if (!(await isInsideGitRepo())) {
-    console.log(chalk.red("Not inside a git repository."));
+    console.error(chalk.red("Not inside a git repository."));
     process.exitCode = 1;
     return;
   }

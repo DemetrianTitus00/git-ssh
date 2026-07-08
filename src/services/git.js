@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import exec from "../utils/exec.js";
+import { assertConfigSafe } from "../utils/validate.js";
 
 export async function getGitConfigValue(key, scope = "--global") {
   try {
@@ -32,14 +33,36 @@ export function profileGitconfigPath(profileName) {
   return path.join(os.homedir(), ".config", "git-ssh", `gitconfig-${profileName}`);
 }
 
+/** Expand a leading ~ to the home directory. Pure, exported for tests. */
+export function expandTilde(dir) {
+  if (dir === "~") return os.homedir();
+  if (dir.startsWith("~/") || dir.startsWith("~\\")) {
+    return path.join(os.homedir(), dir.slice(2));
+  }
+  return dir;
+}
+
 /**
- * Normalize a directory for git's includeIf gitdir matcher: absolute,
- * forward slashes, trailing slash. Pure, exported for tests.
+ * Normalize a directory for git's includeIf gitdir matcher: ~ expanded,
+ * absolute, forward slashes, trailing slash. Pure, exported for tests.
  */
 export function normalizeGitDir(dir) {
-  let normalized = path.resolve(dir).replace(/\\/g, "/");
+  let normalized = path.resolve(expandTilde(dir)).replace(/\\/g, "/");
   if (!normalized.endsWith("/")) normalized += "/";
   return normalized;
+}
+
+/**
+ * git's gitdir matcher is case-sensitive; its gitdir/i variant is not.
+ * Windows and default macOS filesystems are case-insensitive, so a
+ * plain gitdir pattern silently fails to match on a casing difference.
+ */
+function includeKey(normalizedDir) {
+  const matcher =
+    process.platform === "win32" || process.platform === "darwin"
+      ? "gitdir/i"
+      : "gitdir";
+  return `includeIf.${matcher}:${normalizedDir}.path`;
 }
 
 /**
@@ -48,6 +71,13 @@ export function normalizeGitDir(dir) {
  * inside bound directories.
  */
 export async function writeProfileGitconfig(profile) {
+  assertConfigSafe({
+    gitName: profile.gitName,
+    gitEmail: profile.gitEmail,
+    alias: profile.alias,
+    hostname: profile.hostname
+  });
+
   const configPath = profileGitconfigPath(profile.name);
 
   const content = [
@@ -68,13 +98,13 @@ export async function writeProfileGitconfig(profile) {
 
 export async function bindDirectory(directory, gitconfigPath) {
   const dir = normalizeGitDir(directory);
-  const key = `includeIf.gitdir:${dir}.path`;
+  const key = includeKey(dir);
   await exec("git", ["config", "--global", key, gitconfigPath.replace(/\\/g, "/")]);
   return dir;
 }
 
 export async function unbindDirectory(directory) {
-  const key = `includeIf.gitdir:${directory}.path`;
+  const key = includeKey(directory);
   try {
     await exec("git", ["config", "--global", "--unset", key]);
   } catch {
