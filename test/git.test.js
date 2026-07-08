@@ -2,7 +2,23 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 
-import { normalizeGitDir } from "../src/services/git.js";
+import os from "node:os";
+
+import { normalizeGitDir, expandTilde } from "../src/services/git.js";
+
+test("expandTilde expands ~ and ~/ to the home directory", () => {
+  assert.equal(expandTilde("~"), os.homedir());
+  assert.equal(expandTilde("~/work"), path.join(os.homedir(), "work"));
+  assert.equal(expandTilde("~\\work"), path.join(os.homedir(), "work"));
+  assert.equal(expandTilde("plain"), "plain");
+});
+
+test("normalizeGitDir expands ~ instead of treating it as a literal", () => {
+  const dir = normalizeGitDir("~/work");
+  const home = os.homedir().replace(/\\/g, "/");
+  assert.ok(dir.startsWith(home));
+  assert.ok(!dir.includes("~"));
+});
 
 test("normalizeGitDir uses forward slashes and a trailing slash", () => {
   const dir = normalizeGitDir("C:\\work\\repos");
