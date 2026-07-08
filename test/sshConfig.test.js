@@ -57,3 +57,39 @@ test("splitHostBlocks keeps preamble as first segment", () => {
   assert.equal(segments.length, 3);
   assert.ok(segments[0].startsWith("# comment"));
 });
+
+test("splitHostBlocks round-trips content exactly (LF, CRLF, no trailing EOL)", () => {
+  for (const content of [
+    "# c\nHost a\n  IdentityFile x\nHost b\n  IdentityFile y\n",
+    "# c\r\nHost a\r\n  IdentityFile x\r\nHost b\r\n",
+    "Host a\n  IdentityFile x\nHost b\n  IdentityFile y",
+    ""
+  ]) {
+    assert.equal(splitHostBlocks(content).join(""), content);
+  }
+});
+
+test("upsert does not glue blocks that lack a blank-line separator", () => {
+  const content = "# my config\nHost personal\n    IdentityFile ~/.ssh/id_a\n" + BLOCK_A + "\n";
+  const updated = buildHostBlock("github-work", "github.com", "/keys/rotated");
+  const result = upsertHostBlock(content, "github-work", updated);
+  assert.ok(result.includes("# my config\n"));
+  assert.ok(result.includes("Host personal\n    IdentityFile ~/.ssh/id_a\n"));
+  assert.ok(!/id_aHost|configHost/.test(result));
+});
+
+test("remove without blank-line separators keeps neighbours intact", () => {
+  const content = "# my config\nHost personal\n    IdentityFile ~/.ssh/id_a\n" + BLOCK_A + "\n";
+  const result = removeHostBlock(content, "personal");
+  assert.ok(result.includes("# my config\n"));
+  assert.ok(result.includes("Host github-work\n"));
+  assert.ok(!/configHost|github-work[^\n]*\n\s*IdentityFile \/keys\/work[^\n]*id_a/.test(result));
+  assert.ok(!result.includes("id_a"));
+});
+
+test("remove never swallows a following Match block", () => {
+  const content = BLOCK_A + "\nMatch host bastion.corp\n    ProxyJump jump.corp\n";
+  const result = removeHostBlock(content, "github-work");
+  assert.ok(!result.includes("github-work"));
+  assert.ok(result.includes("Match host bastion.corp\n    ProxyJump jump.corp\n"));
+});

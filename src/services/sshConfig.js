@@ -17,31 +17,55 @@ export function buildHostBlock(alias, hostname, keyPath) {
   ].join("\n");
 }
 
-const isHostLine = (line) => /^\s*Host\s+/i.test(line);
+const isHostLine = (line) => /^[ \t]*Host[ \t]+/i.test(line);
+
+// A new SSH config stanza begins at a Host or Match keyword. Everything
+// else (indented options, comments, blank lines) belongs to the stanza
+// above it — so Match blocks are their own segments and never get
+// swallowed into, or deleted with, a managed Host block.
+const isBoundaryLine = (line) => /^[ \t]*(Host|Match)\b/i.test(line);
 
 const hostLineMatches = (line, alias) =>
-  line.replace(/^\s*Host\s+/i, "").trim().split(/\s+/).includes(alias);
+  line.replace(/^[ \t]*Host[ \t]+/i, "").trim().split(/\s+/).includes(alias);
 
 /**
- * Split SSH config content into segments: a leading preamble followed by
- * one segment per Host block. Pure, exported for tests.
+ * Split content into segments, each carrying its own line terminators, so
+ * that segments.join("") reproduces the input exactly. The first segment
+ * is any preamble; each following segment starts at a Host/Match line.
+ * Pure, exported for tests.
  */
 export function splitHostBlocks(content) {
-  const lines = content.split(/\r?\n/);
+  if (content === "") return [""];
+
+  // Keep terminators: split captures them, then re-pair line + eol.
+  const parts = content.split(/(\r\n|\n)/);
+  const lines = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    const text = parts[i];
+    const eol = parts[i + 1] ?? "";
+    if (text === "" && eol === "") continue; // trailing empty from split
+    lines.push({ text, piece: text + eol });
+  }
+
   const segments = [];
-  let current = [];
+  let current = "";
 
   for (const line of lines) {
-    if (isHostLine(line)) {
+    if (isBoundaryLine(line.text) && current !== "") {
       segments.push(current);
-      current = [];
+      current = "";
     }
-    current.push(line);
+    current += line.piece;
   }
   segments.push(current);
 
-  return segments.map((seg) => seg.join("\n"));
+  return segments;
 }
+
+const segmentIsAlias = (seg, alias) => {
+  const firstLine = seg.split(/\r?\n/, 1)[0] || "";
+  return isHostLine(firstLine) && hostLineMatches(firstLine, alias);
+};
 
 /** Replace the alias's block, or append one. Pure, exported for tests. */
 export function upsertHostBlock(content, alias, block) {
@@ -49,8 +73,7 @@ export function upsertHostBlock(content, alias, block) {
   let replaced = false;
 
   const next = segments.map((seg) => {
-    const firstLine = seg.split(/\r?\n/).find((l) => l.trim() !== "") || "";
-    if (isHostLine(firstLine) && hostLineMatches(firstLine, alias)) {
+    if (segmentIsAlias(seg, alias)) {
       replaced = true;
       return block + "\n";
     }
@@ -67,13 +90,8 @@ export function upsertHostBlock(content, alias, block) {
 
 /** Remove the alias's block if present. Pure, exported for tests. */
 export function removeHostBlock(content, alias) {
-  const segments = splitHostBlocks(content);
-
-  return segments
-    .filter((seg) => {
-      const firstLine = seg.split(/\r?\n/).find((l) => l.trim() !== "") || "";
-      return !(isHostLine(firstLine) && hostLineMatches(firstLine, alias));
-    })
+  return splitHostBlocks(content)
+    .filter((seg) => !segmentIsAlias(seg, alias))
     .join("");
 }
 
