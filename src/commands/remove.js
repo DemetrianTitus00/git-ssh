@@ -6,16 +6,12 @@ import chalk from "chalk";
 import { ProfileStore } from "../services/profiles.js";
 import { deleteHostBlock } from "../services/sshConfig.js";
 import { unbindDirectory } from "../services/git.js";
+import { requireProfile } from "./_shared.js";
 
 export default async function removeCommand(profileName) {
   const store = new ProfileStore();
-  const profile = await store.get(profileName);
-
-  if (!profile) {
-    console.log(chalk.red(`No profile named "${profileName}". See: git-ssh list`));
-    process.exitCode = 1;
-    return;
-  }
+  const profile = await requireProfile(store, profileName);
+  if (!profile) return;
 
   const sure = await confirm({
     message: `Remove profile "${profileName}" (SSH config entry, gitconfig binding)?`,
