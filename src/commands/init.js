@@ -3,7 +3,13 @@ import path from "node:path";
 import { input, select, confirm } from "@inquirer/prompts";
 import chalk from "chalk";
 
-import { KNOWN_HOSTS, resolveHost, hostAlias, keyName } from "../services/hosts.js";
+import {
+  KNOWN_HOSTS,
+  resolveHost,
+  hostAlias,
+  keyName,
+  isValidHostname
+} from "../services/hosts.js";
 import { ProfileStore, isValidProfileName } from "../services/profiles.js";
 import {
   sshDir,
@@ -20,6 +26,7 @@ import {
   writeProfileGitconfig,
   bindDirectory
 } from "../services/git.js";
+import { hasControlChars } from "../utils/validate.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -41,7 +48,13 @@ export default async function initCommand() {
   const gitName = await input({
     message: "Git name",
     default: (await getGitConfigValue("user.name")) ?? undefined,
-    validate: (value) => value.trim() !== "" || "Name cannot be empty."
+    validate: (value) => {
+      if (value.trim() === "") return "Name cannot be empty.";
+      if (hasControlChars(value)) {
+        return "Name cannot contain control characters or line breaks.";
+      }
+      return true;
+    }
   });
 
   const gitEmail = await input({
@@ -59,7 +72,10 @@ export default async function initCommand() {
     hostChoice === "custom"
       ? await input({
           message: "Hostname (e.g. git.company.com)",
-          validate: (value) => value.trim() !== "" || "Hostname cannot be empty."
+          validate: (value) => {
+            if (value.trim() === "") return "Hostname cannot be empty.";
+            return isValidHostname(value.trim()) || "Enter a valid hostname (letters, digits, dots and hyphens).";
+          }
         })
       : undefined;
 

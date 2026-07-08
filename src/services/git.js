@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import exec from "../utils/exec.js";
+import { assertConfigSafe } from "../utils/validate.js";
 
 export async function getGitConfigValue(key, scope = "--global") {
   try {
@@ -70,6 +71,13 @@ function includeKey(normalizedDir) {
  * inside bound directories.
  */
 export async function writeProfileGitconfig(profile) {
+  assertConfigSafe({
+    gitName: profile.gitName,
+    gitEmail: profile.gitEmail,
+    alias: profile.alias,
+    hostname: profile.hostname
+  });
+
   const configPath = profileGitconfigPath(profile.name);
 
   const content = [

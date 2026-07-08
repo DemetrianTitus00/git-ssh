@@ -2,12 +2,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { sshDir, ensureSshDir } from "./ssh.js";
+import { assertConfigSafe } from "../utils/validate.js";
 
 export function sshConfigPath() {
   return path.join(sshDir(), "config");
 }
 
 export function buildHostBlock(alias, hostname, keyPath) {
+  assertConfigSafe({ alias, hostname, keyPath });
   return [
     `Host ${alias}`,
     `    HostName ${hostname}`,

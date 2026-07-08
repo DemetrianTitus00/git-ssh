@@ -18,9 +18,20 @@ export const KNOWN_HOSTS = {
   }
 };
 
+// A DNS hostname: dot-separated labels of letters, digits and hyphens.
+// Rejecting everything else keeps the hostname from carrying a path
+// separator (traversal in the derived key path), whitespace (which would
+// split the ssh `Host` line into multiple patterns), or a newline
+// (which would inject arbitrary directives into ssh/git config files).
+const HOSTNAME_RE = /^(?=.{1,253}$)[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/;
+
+export function isValidHostname(hostname) {
+  return HOSTNAME_RE.test(hostname);
+}
+
 /**
  * Resolve a host choice to host info. For custom hosts the hostname is
- * whatever the user provided and there is no known settings URL.
+ * validated against a strict DNS charset before it reaches any sink.
  */
 export function resolveHost(choice, customHostname) {
   if (KNOWN_HOSTS[choice]) return KNOWN_HOSTS[choice];
@@ -28,6 +39,9 @@ export function resolveHost(choice, customHostname) {
   const hostname = (customHostname || "").trim();
   if (!hostname) {
     throw new Error("A hostname is required for a custom host.");
+  }
+  if (!isValidHostname(hostname)) {
+    throw new Error(`Invalid hostname: ${JSON.stringify(hostname)}`);
   }
 
   return {
