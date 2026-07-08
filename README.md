@@ -1,33 +1,81 @@
 # Git SSH
 
-A command-line utility that helps users quickly configure and manage Git SSH authentication for GitHub repositories.
+A multi-identity Git + SSH profile manager. Create named profiles — `personal`, `work`, `client-x` — each with its own git identity, SSH key and host alias, and bind them to directories so every repo automatically commits with the right email and authenticates with the right key.
 
-## Overview
+## Why
 
-Git SSH simplifies the process of setting up SSH access for GitHub by automating key generation, configuration, and connection validation. It provides an interactive experience for users who want to securely authenticate with GitHub without manually editing SSH configuration files.
+One GitHub account is easy. A personal account *and* a work GitLab *and* a client's Bitbucket is where people push commits with the wrong email using the wrong key. Git SSH manages the whole identity, not just the key:
 
-## Features
-
-- Generate a new SSH key pair
-- Configure GitHub SSH authentication
-- Detect existing SSH keys
-- Validate GitHub SSH connectivity
-- Interactive command-line experience
-- Cross-platform support (Windows, macOS, Linux)
+- **Profiles** — each one bundles a git name/email, an ed25519 key and an SSH host alias
+- **Directory binding** — via git `includeIf`, repos under `~/work/` use your work identity automatically; a `url.insteadOf` rewrite means plain `git@github.com:...` URLs transparently use the right key there too
+- **Safe by construction** — no shell interpolation, never overwrites existing keys, SSH config edits are parsed upserts (no duplicate blocks)
+- **Verified** — every profile can be checked with a real `ssh -T` handshake
 
 ## Prerequisites
 
-Before running the application, ensure the following are installed:
-
 - Node.js 18 or later
-- npm 9 or later
 - Git
-- OpenSSH
+- OpenSSH (`ssh`, `ssh-keygen`; `ssh-add` optional)
 
-Verify installation:
+## Install
 
 ```bash
-node --version
-npm --version
-git --version
-ssh -V
+npm install
+npm link   # exposes the git-ssh command
+```
+
+## Usage
+
+### Create a profile
+
+```bash
+git-ssh init
+```
+
+Walks you through: profile name, git identity (defaults pulled from your current git config), host (GitHub / GitLab / Bitbucket / custom hostname). It then generates a key (or reuses an existing one with your consent), writes the SSH config alias, optionally binds a directory, prints your public key with the host's settings URL, and offers to verify the connection.
+
+### Day to day
+
+```bash
+git-ssh list             # show all profiles
+git-ssh use work         # apply a profile to the current repo
+git-ssh test [profile]   # verify SSH connectivity (all profiles if omitted)
+git-ssh remove work      # tear down a profile (key deletion asks separately)
+```
+
+### Cloning
+
+Each profile gets an SSH alias, e.g. `github-work`:
+
+```bash
+git clone git@github-work:acme/api.git
+```
+
+Inside a bound directory you don't need the alias — normal URLs are rewritten automatically:
+
+```bash
+cd ~/work
+git clone git@github.com:acme/api.git   # uses the work key and email anyway
+```
+
+## How it works
+
+| Piece | Location |
+|---|---|
+| Profile registry | `~/.config/git-ssh/profiles.json` |
+| Per-profile git identity | `~/.config/git-ssh/gitconfig-<profile>` |
+| Directory binding | `includeIf "gitdir:..."` entries in your global gitconfig |
+| SSH aliases | `Host <host>-<profile>` blocks in `~/.ssh/config` |
+| Keys | `~/.ssh/id_ed25519_<host>_<profile>` |
+
+Everything it writes is plain text in standard locations — you can inspect or hand-edit all of it, and `git-ssh remove` cleans up exactly what `init` created.
+
+## Development
+
+```bash
+npm test
+```
+
+## Platform notes
+
+Works on Windows, macOS and Linux. If `ssh-add` fails (agent not running), setup still succeeds — the SSH config pins the key via `IdentityFile` — and the tool prints the platform-appropriate command to start the agent.
