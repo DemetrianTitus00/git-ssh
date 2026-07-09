@@ -35,13 +35,20 @@ changes — see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 git-ssh init
 ```
 
-Walks you through: profile name, git identity (defaults pulled from your current git config), host (GitHub / GitLab / Bitbucket / custom hostname). It then generates a key (or reuses an existing one with your consent), writes the SSH config alias, optionally binds a directory, prints your public key with the host's settings URL, and offers to verify the connection.
+Walks you through: profile name, git identity (defaults pulled from your current git config), host (GitHub / GitLab / Bitbucket / custom hostname). It then generates a key (or reuses an existing one with your consent), optionally passphrase-protected, writes the SSH config alias, optionally binds a directory, prints your public key with the host's settings URL, and offers to verify the connection. If setup fails partway, everything already written is rolled back.
+
+For scripts (dotfile bootstrap), pass `--name`, `--email` and `--host` and init runs without prompting; `--dir`, `--git-name`, `--reuse-key`, `--make-default` and `--test` opt in to the rest:
+
+```bash
+git-ssh init --name work --email you@company.com --host github.com --dir ~/work
+```
 
 ### Day to day
 
 ```bash
-git-ssh list             # show all profiles
-git-ssh use work         # apply a profile to the current repo
+git-ssh list             # show all profiles; marks the one bound to the current directory
+git-ssh use work         # apply a profile to the current repo (identity + offer to rewrite remotes)
+git-ssh edit work        # change the git identity or directory binding
 git-ssh test [profile]   # verify SSH connectivity (all profiles if omitted)
 git-ssh remove work      # tear down a profile (key deletion asks separately)
 ```
