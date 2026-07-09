@@ -1,7 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { resolveHost, hostAlias, keyName, KNOWN_HOSTS } from "../src/services/hosts.js";
+import {
+  resolveHost,
+  resolveHostFlag,
+  hostAlias,
+  keyName,
+  KNOWN_HOSTS
+} from "../src/services/hosts.js";
+
+test("resolveHostFlag maps known hosts and treats the rest as custom", () => {
+  assert.deepEqual(resolveHostFlag("github.com"), {
+    hostChoice: "github.com",
+    customHostname: undefined
+  });
+  assert.deepEqual(resolveHostFlag("git.company.com"), {
+    hostChoice: "custom",
+    customHostname: "git.company.com"
+  });
+  assert.throws(() => resolveHostFlag("foo bar"), /Invalid host/);
+});
 
 test("resolveHost returns known host info", () => {
   const host = resolveHost("github.com");

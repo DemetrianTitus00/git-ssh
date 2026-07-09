@@ -1,17 +1,22 @@
 import chalk from "chalk";
 
-import { ProfileStore } from "../services/profiles.js";
+import { ProfileStore, profileForDirectory } from "../services/profiles.js";
 
 export default async function listCommand() {
-  const profiles = await new ProfileStore().list();
+  const store = new ProfileStore();
+  const profiles = await store.load();
+  const sorted = Object.values(profiles).sort((a, b) => a.name.localeCompare(b.name));
 
-  if (profiles.length === 0) {
+  if (sorted.length === 0) {
     console.log("No profiles yet. Create one with: git-ssh init");
     return;
   }
 
-  for (const p of profiles) {
-    console.log(chalk.bold(p.name));
+  const active = profileForDirectory(profiles, process.cwd());
+
+  for (const p of sorted) {
+    const marker = active?.name === p.name ? chalk.green(" ← active here") : "";
+    console.log(chalk.bold(p.name) + marker);
     console.log(`  ${p.gitName} <${p.gitEmail}>`);
     console.log(`  host   ${p.hostname}  (clone via git@${p.alias}:)`);
     console.log(`  key    ${p.keyPath}`);

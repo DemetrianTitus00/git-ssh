@@ -4,8 +4,7 @@ import { ProfileStore } from "../services/profiles.js";
 import { verifyConnection } from "../services/ssh.js";
 import { requireProfile } from "./_shared.js";
 
-async function testOne(profile) {
-  const result = await verifyConnection(profile.alias);
+function report(profile, result) {
   if (result.ok) {
     console.log(chalk.green(`✓ ${profile.name}: authenticated with ${profile.hostname}`));
   } else {
@@ -20,7 +19,7 @@ export default async function testCommand(profileName) {
 
   if (profileName) {
     const profile = await requireProfile(store, profileName);
-    if (profile) await testOne(profile);
+    if (profile) report(profile, await verifyConnection(profile.alias));
     return;
   }
 
@@ -30,7 +29,12 @@ export default async function testCommand(profileName) {
     return;
   }
 
-  for (const profile of profiles) {
-    await testOne(profile);
-  }
+  // Handshakes are network-bound and independent — run them all at
+  // once, then report in list order so the output stays stable.
+  // (verifyConnection resolves on failure rather than rejecting, so
+  // Promise.all cannot drop the other results.)
+  const results = await Promise.all(
+    profiles.map((profile) => verifyConnection(profile.alias))
+  );
+  profiles.forEach((profile, i) => report(profile, results[i]));
 }

@@ -20,13 +20,64 @@ export async function setIdentity(scope, name, email) {
   await exec("git", ["config", flag, "user.email", email]);
 }
 
-export async function isInsideGitRepo() {
+/** Restore a global identity captured earlier; null values mean unset. */
+export async function restoreGlobalIdentity(name, email) {
+  for (const [key, value] of [["user.name", name], ["user.email", email]]) {
+    if (value === null) {
+      try {
+        await exec("git", ["config", "--global", "--unset", key]);
+      } catch {
+        // Was never set — nothing to unset.
+      }
+    } else {
+      await exec("git", ["config", "--global", key, value]);
+    }
+  }
+}
+
+export async function isInsideGitRepo(cwd = process.cwd()) {
   try {
-    await exec("git", ["rev-parse", "--is-inside-work-tree"]);
-    return true;
+    // Inside .git itself, rev-parse exits 0 but prints "false" — the
+    // exit code alone is not the answer.
+    const { stdout } = await exec("git", ["rev-parse", "--is-inside-work-tree"], { cwd });
+    return stdout.trim() === "true";
   } catch {
     return false;
   }
+}
+
+/**
+ * Rewrite a remote URL to use the profile's SSH alias, or null when the
+ * URL is not an SSH URL on that exact host (https URLs don't use the
+ * key; an explicit port isn't carried by the alias's Host block).
+ * Pure, exported for tests.
+ */
+export function rewriteRemoteUrl(url, hostname, alias) {
+  const scpPrefix = `git@${hostname}:`;
+  if (url.startsWith(scpPrefix)) {
+    return `git@${alias}:${url.slice(scpPrefix.length)}`;
+  }
+
+  const sshPrefix = `ssh://git@${hostname}/`;
+  if (url.startsWith(sshPrefix)) {
+    return `ssh://git@${alias}/${url.slice(sshPrefix.length)}`;
+  }
+
+  return null;
+}
+
+export async function listRemotes() {
+  const { stdout } = await exec("git", ["remote"]);
+  return stdout.split("\n").map((r) => r.trim()).filter(Boolean);
+}
+
+export async function getRemoteUrl(remote) {
+  const { stdout } = await exec("git", ["remote", "get-url", remote]);
+  return stdout.trim();
+}
+
+export async function setRemoteUrl(remote, url) {
+  await exec("git", ["remote", "set-url", remote, url]);
 }
 
 export function profileGitconfigPath(profileName) {

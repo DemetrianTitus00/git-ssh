@@ -2,6 +2,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import writeFileAtomic from "../utils/atomicWrite.js";
+
 export function defaultStorePath() {
   return path.join(os.homedir(), ".config", "git-ssh", "profiles.json");
 }
@@ -10,6 +12,49 @@ const PROFILE_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 export function isValidProfileName(name) {
   return PROFILE_NAME_RE.test(name);
+}
+
+/**
+ * Name of the profile owning an SSH alias, or null. Aliases derive from
+ * the host's first DNS label, so distinct hosts (github.com and
+ * github.company.com) can collide on the same alias — a collision would
+ * silently overwrite the other profile's SSH config block.
+ * Pure, exported for tests.
+ */
+export function findAliasOwner(profiles, alias) {
+  for (const profile of Object.values(profiles)) {
+    if (profile.alias === alias) return profile.name;
+  }
+  return null;
+}
+
+/**
+ * The profile whose bound directory contains cwd, or null. The most
+ * specific (longest) binding wins when bindings nest. Bound directories
+ * are stored normalized (forward slashes, trailing slash); cwd gets the
+ * same treatment here. Case sensitivity follows the filesystem — pass
+ * caseInsensitive=true on win32/darwin. Pure, exported for tests.
+ */
+export function profileForDirectory(
+  profiles,
+  cwd,
+  caseInsensitive = process.platform === "win32" || process.platform === "darwin"
+) {
+  let dir = cwd.replace(/\\/g, "/");
+  if (!dir.endsWith("/")) dir += "/";
+  const fold = (s) => (caseInsensitive ? s.toLowerCase() : s);
+
+  let best = null;
+  for (const profile of Object.values(profiles)) {
+    if (!profile.directory) continue;
+    // Tool-written bindings end with "/", but profiles.json is hand-
+    // editable — without this, "C:/work" would match C:/workshop.
+    let bound = profile.directory.replace(/\\/g, "/");
+    if (!bound.endsWith("/")) bound += "/";
+    if (!fold(dir).startsWith(fold(bound))) continue;
+    if (!best || profile.directory.length > best.directory.length) best = profile;
+  }
+  return best;
 }
 
 /**
@@ -36,7 +81,7 @@ export class ProfileStore {
 
   async save(profiles) {
     await fs.mkdir(path.dirname(this.storePath), { recursive: true });
-    await fs.writeFile(
+    await writeFileAtomic(
       this.storePath,
       JSON.stringify(profiles, null, 2) + "\n",
       "utf8"

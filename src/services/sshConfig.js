@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { sshDir, ensureSshDir } from "./ssh.js";
 import { assertConfigSafe } from "../utils/validate.js";
+import writeFileAtomic from "../utils/atomicWrite.js";
 
 export function sshConfigPath() {
   return path.join(sshDir(), "config");
@@ -90,6 +91,21 @@ export function upsertHostBlock(content, alias, block) {
   return next.join("");
 }
 
+/** Whether a block for the alias exists. Pure, exported for tests. */
+export function hasHostBlock(content, alias) {
+  return splitHostBlocks(content).some((seg) => segmentIsAlias(seg, alias));
+}
+
+/**
+ * The alias's block text (without trailing blank lines), or null —
+ * captured before an overwrite so a rollback can put it back.
+ * Pure, exported for tests.
+ */
+export function getHostBlock(content, alias) {
+  const seg = splitHostBlocks(content).find((s) => segmentIsAlias(s, alias));
+  return seg === undefined ? null : seg.trimEnd();
+}
+
 /** Remove the alias's block if present. Pure, exported for tests. */
 export function removeHostBlock(content, alias) {
   return splitHostBlocks(content)
@@ -108,7 +124,23 @@ async function readConfig() {
 
 async function writeConfig(content) {
   await ensureSshDir();
-  await fs.writeFile(sshConfigPath(), content, { encoding: "utf8", mode: 0o600 });
+  await writeFileAtomic(sshConfigPath(), content, { encoding: "utf8", mode: 0o600 });
+}
+
+/** Whether ~/.ssh/config already has a block for this alias. */
+export async function aliasBlockExists(alias) {
+  return hasHostBlock(await readConfig(), alias);
+}
+
+/** Read the alias's current block text from ~/.ssh/config, or null. */
+export async function readHostBlock(alias) {
+  return getHostBlock(await readConfig(), alias);
+}
+
+/** Put back a block captured with readHostBlock (rollback path). */
+export async function restoreHostBlock(alias, block) {
+  const content = await readConfig();
+  await writeConfig(upsertHostBlock(content, alias, block));
 }
 
 export async function saveHostBlock(alias, hostname, keyPath) {
