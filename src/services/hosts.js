@@ -60,6 +60,20 @@ export function resolveHostFlag(value) {
   if (!isValidHostname(value)) {
     throw new Error(`Invalid host: ${JSON.stringify(value)}`);
   }
+
+  // A dotless value is a valid DNS label but in a script it is almost
+  // always a typo for a known host — and would silently mint a custom
+  // profile for a hostname like "github".
+  if (!value.includes(".")) {
+    const known = Object.values(KNOWN_HOSTS).find((h) => h.short === value);
+    if (known) {
+      throw new Error(`Invalid host: ${JSON.stringify(value)}. Did you mean ${known.hostname}?`);
+    }
+    throw new Error(
+      `Invalid host: ${JSON.stringify(value)}. Pass the full hostname; for a single-label intranet host, run init interactively.`
+    );
+  }
+
   return { hostChoice: "custom", customHostname: value };
 }
 

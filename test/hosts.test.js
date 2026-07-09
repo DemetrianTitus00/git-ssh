@@ -21,6 +21,14 @@ test("resolveHostFlag maps known hosts and treats the rest as custom", () => {
   assert.throws(() => resolveHostFlag("foo bar"), /Invalid host/);
 });
 
+test("resolveHostFlag catches dotless typos instead of minting bogus custom hosts", () => {
+  // "github" would otherwise become a custom profile for hostname
+  // "github" — a silent, useless profile in a script.
+  assert.throws(() => resolveHostFlag("github"), /github\.com/);
+  assert.throws(() => resolveHostFlag("gitlab"), /gitlab\.com/);
+  assert.throws(() => resolveHostFlag("gitbox"), /full hostname/);
+});
+
 test("resolveHost returns known host info", () => {
   const host = resolveHost("github.com");
   assert.equal(host.hostname, "github.com");
