@@ -290,7 +290,13 @@ export default async function initCommand(opts = {}) {
       console.log(chalk.green("✓ Global git identity updated"));
     }
 
-    agent = await registerSSHKey(keyPath);
+    // ssh-add reads a passphrase from the terminal directly — that would
+    // reopen prompting mid-apply. Leave passphrase-protected keys to the
+    // user and just say how.
+    agent =
+      passphrase === ""
+        ? await registerSSHKey(keyPath)
+        : { added: false, hint: `The key has a passphrase — cache it with: ssh-add "${keyPath}"` };
 
     await store.add(profile);
   } catch (err) {
@@ -322,6 +328,13 @@ export default async function initCommand(opts = {}) {
     } else {
       console.log(chalk.red(`✗ Authentication failed:`));
       console.log(chalk.dim(result.output));
+      if (passphrase !== "" && !agent.added) {
+        console.log(
+          chalk.dim(
+            "The check runs non-interactively, so a passphrase key must be in the agent first (ssh-add)."
+          )
+        );
+      }
       console.log(chalk.dim(`Retry later with: git-ssh test ${profileName}`));
     }
   }
