@@ -9,9 +9,18 @@ import { writeProfileGitconfig } from "../src/services/git.js";
 test("hasControlChars flags newlines, tabs and DEL but not normal text", () => {
   assert.ok(hasControlChars("evil\ninjected"));
   assert.ok(hasControlChars("a\tb"));
-  assert.ok(hasControlChars("x"));
+  assert.ok(hasControlChars("x\u007f"));
   assert.ok(!hasControlChars("Jean Dupont"));
   assert.ok(!hasControlChars("O'Brien-Smith"));
+});
+
+test("hasControlChars covers the full C0 range and DEL, not printable Unicode", () => {
+  assert.ok(hasControlChars("\u0000")); // NUL
+  assert.ok(hasControlChars("\u001b")); // ESC
+  assert.ok(hasControlChars("\u001f")); // US — top of the C0 range
+  assert.ok(hasControlChars("\u007f")); // DEL
+  assert.ok(!hasControlChars("Éloïse Müller")); // accented letters are fine
+  assert.ok(!hasControlChars("名前")); // non-Latin text is fine
 });
 
 test("assertConfigSafe throws naming the offending field", () => {
