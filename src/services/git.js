@@ -20,10 +20,12 @@ export async function setIdentity(scope, name, email) {
   await exec("git", ["config", flag, "user.email", email]);
 }
 
-export async function isInsideGitRepo() {
+export async function isInsideGitRepo(cwd = process.cwd()) {
   try {
-    await exec("git", ["rev-parse", "--is-inside-work-tree"]);
-    return true;
+    // Inside .git itself, rev-parse exits 0 but prints "false" — the
+    // exit code alone is not the answer.
+    const { stdout } = await exec("git", ["rev-parse", "--is-inside-work-tree"], { cwd });
+    return stdout.trim() === "true";
   } catch {
     return false;
   }

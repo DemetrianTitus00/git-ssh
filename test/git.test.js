@@ -1,10 +1,28 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
 import path from "node:path";
 
 import os from "node:os";
 
-import { normalizeGitDir, expandTilde } from "../src/services/git.js";
+import { normalizeGitDir, expandTilde, isInsideGitRepo } from "../src/services/git.js";
+import exec from "../src/utils/exec.js";
+
+test("isInsideGitRepo: work tree yes, .git dir no, plain dir no", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "git-ssh-test-"));
+  try {
+    assert.equal(await isInsideGitRepo(dir), false); // plain directory
+
+    await exec("git", ["init", dir]);
+    assert.equal(await isInsideGitRepo(dir), true); // work tree
+
+    // Inside .git, rev-parse exits 0 but prints "false" — must not
+    // be mistaken for a work tree.
+    assert.equal(await isInsideGitRepo(path.join(dir, ".git")), false);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
 
 test("expandTilde expands ~ and ~/ to the home directory", () => {
   assert.equal(expandTilde("~"), os.homedir());
