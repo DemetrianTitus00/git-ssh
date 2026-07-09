@@ -46,6 +46,10 @@ export async function isInsideGitRepo(cwd = process.cwd()) {
   }
 }
 
+// Hostnames (and our lowercase aliases) are case-insensitive.
+const stripPrefixFold = (url, prefix) =>
+  url.toLowerCase().startsWith(prefix.toLowerCase()) ? url.slice(prefix.length) : null;
+
 /**
  * Rewrite a remote URL to use the profile's SSH alias, or null when the
  * URL is not an SSH URL on that exact host (https URLs don't use the
@@ -53,14 +57,30 @@ export async function isInsideGitRepo(cwd = process.cwd()) {
  * Pure, exported for tests.
  */
 export function rewriteRemoteUrl(url, hostname, alias) {
-  const scpPrefix = `git@${hostname}:`;
-  if (url.startsWith(scpPrefix)) {
-    return `git@${alias}:${url.slice(scpPrefix.length)}`;
-  }
+  const scpRest = stripPrefixFold(url, `git@${hostname}:`);
+  if (scpRest !== null) return `git@${alias}:${scpRest}`;
 
-  const sshPrefix = `ssh://git@${hostname}/`;
-  if (url.startsWith(sshPrefix)) {
-    return `ssh://git@${alias}/${url.slice(sshPrefix.length)}`;
+  const sshRest = stripPrefixFold(url, `ssh://git@${hostname}/`);
+  if (sshRest !== null) return `ssh://git@${alias}/${sshRest}`;
+
+  return null;
+}
+
+/**
+ * Rewrite a remote for a profile: plain URLs on the profile's host, and
+ * URLs already pointing at another profile's alias for that same host —
+ * the common case when switching a repo between identities. Null when
+ * nothing applies. Pure, exported for tests.
+ */
+export function rewriteRemoteForProfile(url, profile, profiles) {
+  const direct = rewriteRemoteUrl(url, profile.hostname, profile.alias);
+  if (direct) return direct;
+
+  for (const other of Object.values(profiles)) {
+    if (other.alias === profile.alias) continue;
+    if (other.hostname !== profile.hostname) continue;
+    const viaAlias = rewriteRemoteUrl(url, other.alias, profile.alias);
+    if (viaAlias) return viaAlias;
   }
 
   return null;
