@@ -96,6 +96,16 @@ export function hasHostBlock(content, alias) {
   return splitHostBlocks(content).some((seg) => segmentIsAlias(seg, alias));
 }
 
+/**
+ * The alias's block text (without trailing blank lines), or null —
+ * captured before an overwrite so a rollback can put it back.
+ * Pure, exported for tests.
+ */
+export function getHostBlock(content, alias) {
+  const seg = splitHostBlocks(content).find((s) => segmentIsAlias(s, alias));
+  return seg === undefined ? null : seg.trimEnd();
+}
+
 /** Remove the alias's block if present. Pure, exported for tests. */
 export function removeHostBlock(content, alias) {
   return splitHostBlocks(content)
@@ -120,6 +130,17 @@ async function writeConfig(content) {
 /** Whether ~/.ssh/config already has a block for this alias. */
 export async function aliasBlockExists(alias) {
   return hasHostBlock(await readConfig(), alias);
+}
+
+/** Read the alias's current block text from ~/.ssh/config, or null. */
+export async function readHostBlock(alias) {
+  return getHostBlock(await readConfig(), alias);
+}
+
+/** Put back a block captured with readHostBlock (rollback path). */
+export async function restoreHostBlock(alias, block) {
+  const content = await readConfig();
+  await writeConfig(upsertHostBlock(content, alias, block));
 }
 
 export async function saveHostBlock(alias, hostname, keyPath) {

@@ -5,8 +5,30 @@ import {
   buildHostBlock,
   splitHostBlocks,
   upsertHostBlock,
-  removeHostBlock
+  removeHostBlock,
+  getHostBlock
 } from "../src/services/sshConfig.js";
+
+test("getHostBlock returns the alias's block text, or null", () => {
+  const handWritten = "Host github-work\n    ProxyJump bastion.corp\n    IdentityFile ~/.ssh/custom\n";
+  const content = "# prelude\n\n" + handWritten + "\nHost other\n    User git\n";
+  assert.equal(getHostBlock(content, "github-work"), handWritten.trimEnd());
+  assert.equal(getHostBlock(content, "nope"), null);
+});
+
+test("a replaced block can be restored from its captured text", () => {
+  const handWritten = "Host github-work\n    ProxyJump bastion.corp\n";
+  const original = "# prelude\n" + handWritten;
+  const captured = getHostBlock(original, "github-work");
+
+  const overwritten = upsertHostBlock(original, "github-work", BLOCK_A);
+  assert.ok(overwritten.includes("IdentityFile"));
+
+  const restored = upsertHostBlock(overwritten, "github-work", captured);
+  assert.ok(restored.includes("ProxyJump bastion.corp"));
+  assert.ok(!restored.includes("IdentityFile"));
+  assert.ok(restored.includes("# prelude"));
+});
 
 const BLOCK_A = buildHostBlock("github-work", "github.com", "/keys/work");
 const BLOCK_B = buildHostBlock("gitlab-home", "gitlab.com", "/keys/home");

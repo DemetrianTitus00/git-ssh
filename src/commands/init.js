@@ -28,7 +28,9 @@ import {
 import {
   saveHostBlock,
   deleteHostBlock,
-  aliasBlockExists
+  aliasBlockExists,
+  readHostBlock,
+  restoreHostBlock
 } from "../services/sshConfig.js";
 import {
   getGitConfigValue,
@@ -143,7 +145,9 @@ export default async function initCommand(opts = {}) {
   // SSH host block, gitconfig or global includeIf that list/remove can't
   // see. Nothing below this line prompts; nothing above it mutates state.
   // A block for this alias that no profile owns is hand-written config;
-  // saveHostBlock would replace it, so ask first.
+  // saveHostBlock would replace it, so ask first — and capture it, so a
+  // rollback restores it instead of deleting it.
+  let replacedBlock = null;
   if (await aliasBlockExists(alias)) {
     if (nonInteractive) {
       throw new Error(
@@ -158,6 +162,7 @@ export default async function initCommand(opts = {}) {
       console.log(chalk.yellow("Aborted — pick a different profile name to get a different alias."));
       return;
     }
+    replacedBlock = await readHostBlock(alias);
   }
 
   const keyPresent = await keyExists(keyPath);
@@ -263,7 +268,9 @@ export default async function initCommand(opts = {}) {
     }
 
     await saveHostBlock(alias, host.hostname, keyPath);
-    rollback.add(() => deleteHostBlock(alias));
+    rollback.add(() =>
+      replacedBlock ? restoreHostBlock(alias, replacedBlock) : deleteHostBlock(alias)
+    );
     console.log(chalk.green(`✓ SSH config: Host ${alias} → ${host.hostname}`));
 
     profile.gitconfigPath = await writeProfileGitconfig(profile);
