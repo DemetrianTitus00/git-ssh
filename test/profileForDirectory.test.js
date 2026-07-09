@@ -28,6 +28,12 @@ test("does not match sibling directories sharing a name prefix", () => {
   assert.equal(profileForDirectory(PROFILES, "C:/workshop/api", false), null);
 });
 
+test("a hand-edited binding without trailing slash still matches whole components", () => {
+  const profiles = { work: { name: "work", directory: "C:/work" } };
+  assert.equal(profileForDirectory(profiles, "C:/work/api", false)?.name, "work");
+  assert.equal(profileForDirectory(profiles, "C:/workshop/api", false), null);
+});
+
 test("case-insensitive matching for win32/darwin filesystems", () => {
   assert.equal(profileForDirectory(PROFILES, "c:/Work/api", true)?.name, "work");
   assert.equal(profileForDirectory(PROFILES, "c:/Work/api", false), null);

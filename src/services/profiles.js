@@ -47,7 +47,11 @@ export function profileForDirectory(
   let best = null;
   for (const profile of Object.values(profiles)) {
     if (!profile.directory) continue;
-    if (!fold(dir).startsWith(fold(profile.directory))) continue;
+    // Tool-written bindings end with "/", but profiles.json is hand-
+    // editable — without this, "C:/work" would match C:/workshop.
+    let bound = profile.directory.replace(/\\/g, "/");
+    if (!bound.endsWith("/")) bound += "/";
+    if (!fold(dir).startsWith(fold(bound))) continue;
     if (!best || profile.directory.length > best.directory.length) best = profile;
   }
   return best;

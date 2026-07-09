@@ -31,6 +31,8 @@ export default async function testCommand(profileName) {
 
   // Handshakes are network-bound and independent — run them all at
   // once, then report in list order so the output stays stable.
+  // (verifyConnection resolves on failure rather than rejecting, so
+  // Promise.all cannot drop the other results.)
   const results = await Promise.all(
     profiles.map((profile) => verifyConnection(profile.alias))
   );

@@ -13,7 +13,7 @@ export class Rollback {
   }
 
   async run() {
-    for (const undo of this.#undos.reverse()) {
+    for (const undo of [...this.#undos].reverse()) {
       try {
         await undo();
       } catch {

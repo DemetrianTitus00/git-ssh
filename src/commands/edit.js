@@ -68,7 +68,7 @@ export default async function editCommand(profileName) {
 
   if (gitEmail !== profile.gitEmail || gitName !== profile.gitName) {
     console.log(
-      chalk.dim("  Repos where you ran git-ssh use keep their local identity — rerun it there.")
+      chalk.dim('  Repos where you ran "git-ssh use" keep their local identity — rerun it there.')
     );
   }
 }

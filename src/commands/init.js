@@ -64,12 +64,14 @@ export default async function initCommand(opts = {}) {
   for (const [flag, value, validate] of [
     ["--name", opts.name, validateProfileName],
     ["--git-name", opts.gitName, validateGitName],
-    ["--email", opts.email, validateGitEmail]
+    ["--email", opts.email, validateGitEmail],
+    ["--dir", opts.dir, (v) => v.trim() !== "" || "Directory cannot be empty."]
   ]) {
     if (value === undefined) continue;
     const result = validate(value);
     if (result !== true) throw new Error(`${flag}: ${result}`);
   }
+  if (opts.host !== undefined) resolveHostFlag(opts.host); // throws on invalid, before any prompt
 
   const profileName =
     opts.name ??
