@@ -29,6 +29,26 @@ export function findAliasOwner(profiles, alias) {
 }
 
 /**
+ * Name of the profile bound to exactly this normalized directory, or
+ * null. Binding the same directory twice would silently repoint the
+ * includeIf and leave the other profile's directory field stale.
+ * Pure, exported for tests.
+ */
+export function findDirectoryOwner(
+  profiles,
+  normalizedDir,
+  caseInsensitive = process.platform === "win32" || process.platform === "darwin"
+) {
+  const fold = (s) => (caseInsensitive ? s.toLowerCase() : s);
+  for (const profile of Object.values(profiles)) {
+    if (profile.directory && fold(profile.directory) === fold(normalizedDir)) {
+      return profile.name;
+    }
+  }
+  return null;
+}
+
+/**
  * The profile whose bound directory contains cwd, or null. The most
  * specific (longest) binding wins when bindings nest. Bound directories
  * are stored normalized (forward slashes, trailing slash); cwd gets the

@@ -15,7 +15,8 @@ import {
 import {
   ProfileStore,
   isValidProfileName,
-  findAliasOwner
+  findAliasOwner,
+  findDirectoryOwner
 } from "../services/profiles.js";
 import {
   sshDir,
@@ -38,7 +39,8 @@ import {
   restoreGlobalIdentity,
   writeProfileGitconfig,
   bindDirectory,
-  unbindDirectory
+  unbindDirectory,
+  normalizeGitDir
 } from "../services/git.js";
 import { Rollback } from "../utils/rollback.js";
 import { validateGitName, validateGitEmail } from "./_shared.js";
@@ -216,13 +218,37 @@ export default async function initCommand(opts = {}) {
           message:
             "Bind a directory to this profile? (repos inside it automatically use this identity and key)"
         }));
-  const directory = bindDir
+  let directory = bindDir
     ? opts.dir ??
       (await input({
         message: "Directory to bind (e.g. C:\\work or ~/work)",
         validate: (value) => value.trim() !== "" || "Directory cannot be empty."
       }))
     : null;
+
+  // Binding a directory another profile already owns would silently
+  // repoint the includeIf and leave that profile's record stale.
+  let stolenFrom = null;
+  if (directory) {
+    const dirOwner = findDirectoryOwner(existing, normalizeGitDir(directory));
+    if (dirOwner) {
+      if (nonInteractive) {
+        throw new Error(
+          `--dir: ${directory} is already bound to profile "${dirOwner}". Rebind it interactively.`
+        );
+      }
+      const steal = await confirm({
+        message: `That directory is currently bound to profile "${dirOwner}". Rebind it to "${profileName}"?`,
+        default: false
+      });
+      if (steal) {
+        stolenFrom = existing[dirOwner];
+      } else {
+        console.log(chalk.yellow(`! Keeping the binding with "${dirOwner}" — profile created without one.`));
+        directory = null;
+      }
+    }
+  }
 
   const makeDefault =
     opts.makeDefault ??
@@ -280,7 +306,18 @@ export default async function initCommand(opts = {}) {
 
     if (directory) {
       profile.directory = await bindDirectory(directory, profile.gitconfigPath);
-      rollback.add(() => unbindDirectory(profile.directory));
+      // When taking over a binding, undo means giving it back, not
+      // removing it.
+      rollback.add(() =>
+        stolenFrom
+          ? bindDirectory(directory, stolenFrom.gitconfigPath)
+          : unbindDirectory(profile.directory)
+      );
+      if (stolenFrom) {
+        await store.add({ ...stolenFrom, directory: undefined });
+        rollback.add(() => store.add(stolenFrom));
+        console.log(chalk.yellow(`! Profile "${stolenFrom.name}" no longer owns ${profile.directory}`));
+      }
       console.log(chalk.green(`✓ Repos under ${profile.directory} now use "${profileName}"`));
     }
 
