@@ -77,6 +77,22 @@ export function classifyAuthOutput(output) {
 }
 
 /**
+ * Arguments for the `ssh -T` connectivity check. BatchMode makes ssh
+ * fail outright instead of prompting (passphrase, password) — a prompt
+ * would hang the CLI on a question the user never sees.
+ * Pure, exported for tests.
+ */
+export function sshTestArgs(alias) {
+  return [
+    "-T",
+    "-o", "BatchMode=yes",
+    "-o", "StrictHostKeyChecking=accept-new",
+    "-o", "ConnectTimeout=10",
+    `git@${alias}`
+  ];
+}
+
+/**
  * Verify connectivity by running `ssh -T git@<alias>`. Hosts close the
  * connection with a nonzero exit even on success, so we classify the
  * banner text rather than the exit code.
@@ -85,12 +101,7 @@ export async function verifyConnection(alias) {
   let output = "";
 
   try {
-    const { stdout, stderr } = await exec("ssh", [
-      "-T",
-      "-o", "StrictHostKeyChecking=accept-new",
-      "-o", "ConnectTimeout=10",
-      `git@${alias}`
-    ]);
+    const { stdout, stderr } = await exec("ssh", sshTestArgs(alias));
     output = `${stdout}\n${stderr}`;
   } catch (err) {
     output = `${err.stdout || ""}\n${err.stderr || ""}`;

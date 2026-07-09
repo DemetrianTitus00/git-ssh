@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { classifyAuthOutput } from "../src/services/ssh.js";
+import { classifyAuthOutput, sshTestArgs } from "../src/services/ssh.js";
+
+test("connectivity check never blocks on interactive prompts", () => {
+  const args = sshTestArgs("github-work");
+  assert.ok(args.includes("BatchMode=yes"), "must set BatchMode so ssh fails instead of prompting");
+  assert.equal(args[args.length - 1], "git@github-work");
+});
 
 test("recognizes GitHub success banner", () => {
   assert.ok(
