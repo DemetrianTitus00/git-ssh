@@ -5,8 +5,43 @@ import path from "node:path";
 
 import os from "node:os";
 
-import { normalizeGitDir, expandTilde, isInsideGitRepo } from "../src/services/git.js";
+import {
+  normalizeGitDir,
+  expandTilde,
+  isInsideGitRepo,
+  bindDirectory,
+  unbindDirectory
+} from "../src/services/git.js";
 import exec from "../src/utils/exec.js";
+
+// git config subsection names are case-sensitive, so bindings under
+// differently-cased paths are DIFFERENT keys. Taking over a binding must
+// therefore unbind the old owner's exact stored path first — overwriting
+// via bind alone would leave the old key orphaned. This pins the git
+// behavior that init/edit's steal handover relies on.
+test("rebinding under different path casing requires unbinding the old key", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "git-ssh-home-"));
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  try {
+    const oldDir = await bindDirectory("C:/Work", "/cfg/old");
+    await bindDirectory("C:/work", "/cfg/new");
+
+    let config = await fs.readFile(path.join(home, ".gitconfig"), "utf8");
+    assert.ok(config.includes("C:/Work/"), "differently-cased keys coexist");
+    assert.ok(config.includes("C:/work/"));
+
+    await unbindDirectory(oldDir);
+    config = await fs.readFile(path.join(home, ".gitconfig"), "utf8");
+    assert.ok(!config.includes("/cfg/old"), "exact-cased unbind removes the old key");
+    assert.ok(config.includes("/cfg/new"));
+  } finally {
+    process.env.HOME = saved.HOME;
+    process.env.USERPROFILE = saved.USERPROFILE;
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
 
 test("isInsideGitRepo: work tree yes, .git dir no, plain dir no", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "git-ssh-test-"));

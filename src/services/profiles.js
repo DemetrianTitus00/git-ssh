@@ -40,8 +40,14 @@ export function findDirectoryOwner(
   caseInsensitive = process.platform === "win32" || process.platform === "darwin"
 ) {
   const fold = (s) => (caseInsensitive ? s.toLowerCase() : s);
+  // profiles.json is hand-editable — normalize the stored side too.
+  const norm = (s) => {
+    let d = s.replace(/\\/g, "/");
+    if (!d.endsWith("/")) d += "/";
+    return d;
+  };
   for (const profile of Object.values(profiles)) {
-    if (profile.directory && fold(profile.directory) === fold(normalizedDir)) {
+    if (profile.directory && fold(norm(profile.directory)) === fold(norm(normalizedDir))) {
       return profile.name;
     }
   }

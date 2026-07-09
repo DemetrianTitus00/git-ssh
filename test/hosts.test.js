@@ -29,6 +29,11 @@ test("resolveHostFlag catches dotless typos instead of minting bogus custom host
   assert.throws(() => resolveHostFlag("gitbox"), /full hostname/);
 });
 
+test("resolveHostFlag treats host values case-insensitively, as DNS does", () => {
+  assert.equal(resolveHostFlag("GITHUB.COM").hostChoice, "github.com");
+  assert.throws(() => resolveHostFlag("GitHub"), /github\.com/);
+});
+
 test("resolveHost returns known host info", () => {
   const host = resolveHost("github.com");
   assert.equal(host.hostname, "github.com");

@@ -15,6 +15,11 @@ test("findDirectoryOwner reports the profile bound to exactly that directory", (
   // Nested is not the same binding — includeIf keys match exactly.
   assert.equal(findDirectoryOwner(BOUND, "C:/work/api/", false), null);
 });
+
+test("findDirectoryOwner tolerates hand-edited bindings like its sibling", () => {
+  const handEdited = { work: { name: "work", directory: "C:\\work" } };
+  assert.equal(findDirectoryOwner(handEdited, "C:/work/", false), "work");
+});
 import { hasHostBlock } from "../src/services/sshConfig.js";
 
 const PROFILES = {

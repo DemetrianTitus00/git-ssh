@@ -78,7 +78,7 @@ export function rewriteRemoteForProfile(url, profile, profiles) {
 
   for (const other of Object.values(profiles)) {
     if (other.alias === profile.alias) continue;
-    if (other.hostname !== profile.hostname) continue;
+    if (other.hostname.toLowerCase() !== profile.hostname.toLowerCase()) continue;
     const viaAlias = rewriteRemoteUrl(url, other.alias, profile.alias);
     if (viaAlias) return viaAlias;
   }

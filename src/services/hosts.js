@@ -55,7 +55,8 @@ export function resolveHost(choice, customHostname) {
  * Interpret a --host flag value: a known host by name, anything else a
  * custom hostname. Pure, exported for tests.
  */
-export function resolveHostFlag(value) {
+export function resolveHostFlag(rawValue) {
+  const value = rawValue.toLowerCase(); // hostnames are case-insensitive
   if (KNOWN_HOSTS[value]) return { hostChoice: value, customHostname: undefined };
   if (!isValidHostname(value)) {
     throw new Error(`Invalid host: ${JSON.stringify(value)}`);

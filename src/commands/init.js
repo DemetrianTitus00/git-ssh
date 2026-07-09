@@ -305,14 +305,15 @@ export default async function initCommand(opts = {}) {
     rollback.add(() => fs.rm(profile.gitconfigPath, { force: true }));
 
     if (directory) {
+      if (stolenFrom) {
+        // includeIf subsection names are case-sensitive: the old
+        // owner's key must be removed under its exact stored casing,
+        // or it survives alongside the new one.
+        await unbindDirectory(stolenFrom.directory);
+        rollback.add(() => bindDirectory(stolenFrom.directory, stolenFrom.gitconfigPath));
+      }
       profile.directory = await bindDirectory(directory, profile.gitconfigPath);
-      // When taking over a binding, undo means giving it back, not
-      // removing it.
-      rollback.add(() =>
-        stolenFrom
-          ? bindDirectory(directory, stolenFrom.gitconfigPath)
-          : unbindDirectory(profile.directory)
-      );
+      rollback.add(() => unbindDirectory(profile.directory));
       if (stolenFrom) {
         await store.add({ ...stolenFrom, directory: undefined });
         rollback.add(() => store.add(stolenFrom));

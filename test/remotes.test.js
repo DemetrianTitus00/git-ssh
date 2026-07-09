@@ -36,6 +36,15 @@ test("rewriteRemoteForProfile leaves the target alias and other hosts' aliases a
   );
 });
 
+test("rewriteRemoteForProfile matches hostnames case-insensitively across profiles", () => {
+  const a = { name: "a", alias: "git-a", hostname: "Git.Company.com" };
+  const b = { name: "b", alias: "git-b", hostname: "git.company.com" };
+  assert.equal(
+    rewriteRemoteForProfile("git@git-a:acme/api.git", b, { a, b }),
+    "git@git-b:acme/api.git"
+  );
+});
+
 test("rewriteRemoteForProfile still handles plain host URLs", () => {
   assert.equal(
     rewriteRemoteForProfile("git@github.com:acme/api.git", WORK, PROFILES),
