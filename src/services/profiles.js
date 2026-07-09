@@ -13,6 +13,20 @@ export function isValidProfileName(name) {
 }
 
 /**
+ * Name of the profile owning an SSH alias, or null. Aliases derive from
+ * the host's first DNS label, so distinct hosts (github.com and
+ * github.company.com) can collide on the same alias — a collision would
+ * silently overwrite the other profile's SSH config block.
+ * Pure, exported for tests.
+ */
+export function findAliasOwner(profiles, alias) {
+  for (const profile of Object.values(profiles)) {
+    if (profile.alias === alias) return profile.name;
+  }
+  return null;
+}
+
+/**
  * Profile store — a JSON file mapping profile names to:
  * { name, host, hostname, alias, keyPath, gitName, gitEmail,
  *   gitconfigPath, directory, settingsUrl, createdAt }

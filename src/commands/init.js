@@ -10,7 +10,11 @@ import {
   keyName,
   isValidHostname
 } from "../services/hosts.js";
-import { ProfileStore, isValidProfileName } from "../services/profiles.js";
+import {
+  ProfileStore,
+  isValidProfileName,
+  findAliasOwner
+} from "../services/profiles.js";
 import {
   sshDir,
   keyExists,
@@ -19,7 +23,7 @@ import {
   getPublicKey,
   verifyConnection
 } from "../services/ssh.js";
-import { saveHostBlock } from "../services/sshConfig.js";
+import { saveHostBlock, aliasBlockExists } from "../services/sshConfig.js";
 import {
   getGitConfigValue,
   setIdentity,
@@ -83,11 +87,38 @@ export default async function initCommand() {
   const alias = hostAlias(host, profileName);
   const keyPath = path.join(sshDir(), keyName(host, profileName));
 
+  // Aliases derive from the host's first DNS label, so different hosts
+  // can produce the same alias — writing it would clobber the other
+  // profile's SSH block.
+  const aliasOwner = findAliasOwner(existing, alias);
+  if (aliasOwner) {
+    console.error(
+      chalk.red(
+        `SSH alias "${alias}" is already used by profile "${aliasOwner}". Pick a different profile name.`
+      )
+    );
+    process.exitCode = 1;
+    return;
+  }
+
   // ---- Gather every decision before touching the system ----------------
   // All interactive prompts happen here. A Ctrl+C at any prompt aborts
   // before a single file is written, so the tool never leaves an orphaned
   // SSH host block, gitconfig or global includeIf that list/remove can't
   // see. Nothing below this line prompts; nothing above it mutates state.
+  // A block for this alias that no profile owns is hand-written config;
+  // saveHostBlock would replace it, so ask first.
+  if (await aliasBlockExists(alias)) {
+    const overwrite = await confirm({
+      message: `~/.ssh/config already has a "Host ${alias}" block not managed by git-ssh. Replace it?`,
+      default: false
+    });
+    if (!overwrite) {
+      console.log(chalk.yellow("Aborted — pick a different profile name to get a different alias."));
+      return;
+    }
+  }
+
   const keyPresent = await keyExists(keyPath);
   if (keyPresent) {
     const reuse = await confirm({

@@ -90,6 +90,11 @@ export function upsertHostBlock(content, alias, block) {
   return next.join("");
 }
 
+/** Whether a block for the alias exists. Pure, exported for tests. */
+export function hasHostBlock(content, alias) {
+  return splitHostBlocks(content).some((seg) => segmentIsAlias(seg, alias));
+}
+
 /** Remove the alias's block if present. Pure, exported for tests. */
 export function removeHostBlock(content, alias) {
   return splitHostBlocks(content)
@@ -109,6 +114,11 @@ async function readConfig() {
 async function writeConfig(content) {
   await ensureSshDir();
   await fs.writeFile(sshConfigPath(), content, { encoding: "utf8", mode: 0o600 });
+}
+
+/** Whether ~/.ssh/config already has a block for this alias. */
+export async function aliasBlockExists(alias) {
+  return hasHostBlock(await readConfig(), alias);
 }
 
 export async function saveHostBlock(alias, hostname, keyPath) {
