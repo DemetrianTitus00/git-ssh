@@ -375,6 +375,9 @@ export default async function initCommand(opts = {}) {
         );
       }
       console.log(chalk.dim(`Retry later with: git-ssh test ${profileName}`));
+      // Scripts asked for the check explicitly — let them see it fail.
+      // (The profile itself was created; only the handshake failed.)
+      if (nonInteractive) process.exitCode = 1;
     }
   }
 
