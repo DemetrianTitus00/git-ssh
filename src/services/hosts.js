@@ -51,6 +51,18 @@ export function resolveHost(choice, customHostname) {
   };
 }
 
+/**
+ * Interpret a --host flag value: a known host by name, anything else a
+ * custom hostname. Pure, exported for tests.
+ */
+export function resolveHostFlag(value) {
+  if (KNOWN_HOSTS[value]) return { hostChoice: value, customHostname: undefined };
+  if (!isValidHostname(value)) {
+    throw new Error(`Invalid host: ${JSON.stringify(value)}`);
+  }
+  return { hostChoice: "custom", customHostname: value };
+}
+
 /** SSH config alias for a profile on a host, e.g. github-work. */
 export function hostAlias(host, profileName) {
   return `${host.short}-${profileName}`;

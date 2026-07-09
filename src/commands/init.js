@@ -7,6 +7,7 @@ import chalk from "chalk";
 import {
   KNOWN_HOSTS,
   resolveHost,
+  resolveHostFlag,
   hostAlias,
   keyName,
   isValidHostname
@@ -40,40 +41,75 @@ import {
 import { Rollback } from "../utils/rollback.js";
 import { validateGitName, validateGitEmail } from "./_shared.js";
 
-export default async function initCommand() {
+export default async function initCommand(opts = {}) {
   const store = new ProfileStore();
   const existing = await store.load();
 
-  const profileName = await input({
-    message: "Profile name (e.g. personal, work)",
-    validate: (value) => {
-      if (!isValidProfileName(value)) {
-        return "Use lowercase letters, digits and dashes, starting with a letter or digit.";
-      }
-      if (existing[value]) return `Profile "${value}" already exists.`;
-      return true;
+  // With --name, --email and --host all given, run without prompting:
+  // optional steps default to off (no binding without --dir, no global
+  // default without --make-default, no handshake without --test) and
+  // anything that would need a confirmation becomes an error.
+  const nonInteractive = Boolean(opts.name && opts.email && opts.host);
+
+  const validateProfileName = (value) => {
+    if (!isValidProfileName(value)) {
+      return "Use lowercase letters, digits and dashes, starting with a letter or digit.";
     }
-  });
+    if (existing[value]) return `Profile "${value}" already exists.`;
+    return true;
+  };
 
-  const gitName = await input({
-    message: "Git name",
-    default: (await getGitConfigValue("user.name")) ?? undefined,
-    validate: validateGitName
-  });
+  for (const [flag, value, validate] of [
+    ["--name", opts.name, validateProfileName],
+    ["--git-name", opts.gitName, validateGitName],
+    ["--email", opts.email, validateGitEmail]
+  ]) {
+    if (value === undefined) continue;
+    const result = validate(value);
+    if (result !== true) throw new Error(`${flag}: ${result}`);
+  }
 
-  const gitEmail = await input({
-    message: "Git email",
-    default: (await getGitConfigValue("user.email")) ?? undefined,
-    validate: validateGitEmail
-  });
+  const profileName =
+    opts.name ??
+    (await input({
+      message: "Profile name (e.g. personal, work)",
+      validate: validateProfileName
+    }));
 
-  const hostChoice = await select({
-    message: "Git host",
-    choices: [...Object.keys(KNOWN_HOSTS), "custom"].map((value) => ({ value }))
-  });
+  const configuredName = await getGitConfigValue("user.name");
+  if (nonInteractive && opts.gitName === undefined && configuredName === null) {
+    throw new Error("--git-name is required (no global git user.name to fall back on).");
+  }
+  const gitName =
+    opts.gitName ??
+    (nonInteractive
+      ? configuredName
+      : await input({
+          message: "Git name",
+          default: configuredName ?? undefined,
+          validate: validateGitName
+        }));
 
-  const customHostname =
-    hostChoice === "custom"
+  const gitEmail =
+    opts.email ??
+    (await input({
+      message: "Git email",
+      default: (await getGitConfigValue("user.email")) ?? undefined,
+      validate: validateGitEmail
+    }));
+
+  const { hostChoice, customHostname } = opts.host
+    ? resolveHostFlag(opts.host)
+    : {
+        hostChoice: await select({
+          message: "Git host",
+          choices: [...Object.keys(KNOWN_HOSTS), "custom"].map((value) => ({ value }))
+        }),
+        customHostname: undefined
+      };
+
+  const resolvedCustomHostname =
+    hostChoice === "custom" && customHostname === undefined
       ? await input({
           message: "Hostname (e.g. git.company.com)",
           validate: (value) => {
@@ -81,9 +117,9 @@ export default async function initCommand() {
             return isValidHostname(value.trim()) || "Enter a valid hostname (letters, digits, dots and hyphens).";
           }
         })
-      : undefined;
+      : customHostname;
 
-  const host = resolveHost(hostChoice, customHostname);
+  const host = resolveHost(hostChoice, resolvedCustomHostname);
   const alias = hostAlias(host, profileName);
   const keyPath = path.join(sshDir(), keyName(host, profileName));
 
@@ -109,6 +145,11 @@ export default async function initCommand() {
   // A block for this alias that no profile owns is hand-written config;
   // saveHostBlock would replace it, so ask first.
   if (await aliasBlockExists(alias)) {
+    if (nonInteractive) {
+      throw new Error(
+        `~/.ssh/config already has a "Host ${alias}" block not managed by git-ssh. Rerun interactively to replace it.`
+      );
+    }
     const overwrite = await confirm({
       message: `~/.ssh/config already has a "Host ${alias}" block not managed by git-ssh. Replace it?`,
       default: false
@@ -121,10 +162,19 @@ export default async function initCommand() {
 
   const keyPresent = await keyExists(keyPath);
   if (keyPresent) {
-    const reuse = await confirm({
-      message: `A key already exists at ${keyPath}. Reuse it?`
-    });
+    const reuse =
+      opts.reuseKey ??
+      (nonInteractive
+        ? false
+        : await confirm({
+            message: `A key already exists at ${keyPath}. Reuse it?`
+          }));
     if (!reuse) {
+      if (nonInteractive) {
+        throw new Error(
+          `A key already exists at ${keyPath}. Pass --reuse-key to adopt it, or pick a different profile name.`
+        );
+      }
       console.log(
         chalk.yellow(
           "Aborted — pick a different profile name, or move the existing key first."
@@ -134,25 +184,38 @@ export default async function initCommand() {
     }
   }
 
-  const bindDir = await confirm({
-    message:
-      "Bind a directory to this profile? (repos inside it automatically use this identity and key)"
-  });
+  const bindDir =
+    opts.dir !== undefined ||
+    (nonInteractive
+      ? false
+      : await confirm({
+          message:
+            "Bind a directory to this profile? (repos inside it automatically use this identity and key)"
+        }));
   const directory = bindDir
-    ? await input({
+    ? opts.dir ??
+      (await input({
         message: "Directory to bind (e.g. C:\\work or ~/work)",
         validate: (value) => value.trim() !== "" || "Directory cannot be empty."
-      })
+      }))
     : null;
 
-  const makeDefault = await confirm({
-    message: "Also set this identity as your global git default?",
-    default: false
-  });
+  const makeDefault =
+    opts.makeDefault ??
+    (nonInteractive
+      ? false
+      : await confirm({
+          message: "Also set this identity as your global git default?",
+          default: false
+        }));
 
-  const testNow = await confirm({
-    message: `Test the connection now? (requires the key to be registered on ${host.hostname})`
-  });
+  const testNow =
+    opts.test ??
+    (nonInteractive
+      ? false
+      : await confirm({
+          message: `Test the connection now? (requires the key to be registered on ${host.hostname})`
+        }));
 
   // ---- Apply: from here on we mutate the system, no more prompts --------
   // Every mutation registers its undo; a failure partway through unwinds

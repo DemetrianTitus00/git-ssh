@@ -19,6 +19,18 @@ program
 program
   .command("init")
   .description("Create a profile: git identity, SSH key, host alias")
+  .option("--name <name>", "profile name")
+  .option("--git-name <name>", "git user.name (defaults to your global git config)")
+  .option("--email <email>", "git user.email")
+  .option("--host <host>", "github.com, gitlab.com, bitbucket.org or a custom hostname")
+  .option("--dir <directory>", "directory to bind to the profile")
+  .option("--reuse-key", "adopt an existing key at the derived path instead of failing")
+  .option("--make-default", "also set the identity as the global git default")
+  .option("--test", "verify SSH connectivity after setup")
+  .addHelpText(
+    "after",
+    "\nWith --name, --email and --host all given, init runs without prompting."
+  )
   .action(initCommand);
 
 program
