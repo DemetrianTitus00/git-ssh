@@ -2,6 +2,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import writeFileAtomic from "../utils/atomicWrite.js";
+
 export function defaultStorePath() {
   return path.join(os.homedir(), ".config", "git-ssh", "profiles.json");
 }
@@ -50,7 +52,7 @@ export class ProfileStore {
 
   async save(profiles) {
     await fs.mkdir(path.dirname(this.storePath), { recursive: true });
-    await fs.writeFile(
+    await writeFileAtomic(
       this.storePath,
       JSON.stringify(profiles, null, 2) + "\n",
       "utf8"

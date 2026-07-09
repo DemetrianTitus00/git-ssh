@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { sshDir, ensureSshDir } from "./ssh.js";
 import { assertConfigSafe } from "../utils/validate.js";
+import writeFileAtomic from "../utils/atomicWrite.js";
 
 export function sshConfigPath() {
   return path.join(sshDir(), "config");
@@ -113,7 +114,7 @@ async function readConfig() {
 
 async function writeConfig(content) {
   await ensureSshDir();
-  await fs.writeFile(sshConfigPath(), content, { encoding: "utf8", mode: 0o600 });
+  await writeFileAtomic(sshConfigPath(), content, { encoding: "utf8", mode: 0o600 });
 }
 
 /** Whether ~/.ssh/config already has a block for this alias. */
