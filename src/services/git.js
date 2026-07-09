@@ -20,6 +20,21 @@ export async function setIdentity(scope, name, email) {
   await exec("git", ["config", flag, "user.email", email]);
 }
 
+/** Restore a global identity captured earlier; null values mean unset. */
+export async function restoreGlobalIdentity(name, email) {
+  for (const [key, value] of [["user.name", name], ["user.email", email]]) {
+    if (value === null) {
+      try {
+        await exec("git", ["config", "--global", "--unset", key]);
+      } catch {
+        // Was never set — nothing to unset.
+      }
+    } else {
+      await exec("git", ["config", "--global", key, value]);
+    }
+  }
+}
+
 export async function isInsideGitRepo(cwd = process.cwd()) {
   try {
     // Inside .git itself, rev-parse exits 0 but prints "false" — the

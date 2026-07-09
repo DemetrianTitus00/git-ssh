@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 
 import { input, select, confirm } from "@inquirer/prompts";
@@ -23,13 +24,20 @@ import {
   getPublicKey,
   verifyConnection
 } from "../services/ssh.js";
-import { saveHostBlock, aliasBlockExists } from "../services/sshConfig.js";
+import {
+  saveHostBlock,
+  deleteHostBlock,
+  aliasBlockExists
+} from "../services/sshConfig.js";
 import {
   getGitConfigValue,
   setIdentity,
+  restoreGlobalIdentity,
   writeProfileGitconfig,
-  bindDirectory
+  bindDirectory,
+  unbindDirectory
 } from "../services/git.js";
+import { Rollback } from "../utils/rollback.js";
 import { hasControlChars } from "../utils/validate.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -155,15 +163,11 @@ export default async function initCommand() {
   });
 
   // ---- Apply: from here on we mutate the system, no more prompts --------
+  // Every mutation registers its undo; a failure partway through unwinds
+  // what was already written, so a crash can't leave an SSH block or
+  // gitconfig that list/remove don't know about.
+  const rollback = new Rollback();
   const reusedKey = keyPresent;
-  if (!reusedKey) {
-    await generateSSHKey(gitEmail, keyPath);
-    console.log(chalk.green(`✓ Generated key ${keyPath}`));
-  }
-
-  await saveHostBlock(alias, host.hostname, keyPath);
-  console.log(chalk.green(`✓ SSH config: Host ${alias} → ${host.hostname}`));
-
   const profile = {
     name: profileName,
     host: hostChoice,
@@ -176,25 +180,49 @@ export default async function initCommand() {
     createdAt: new Date().toISOString()
   };
 
-  profile.gitconfigPath = await writeProfileGitconfig(profile);
+  let agent;
+  try {
+    if (!reusedKey) {
+      await generateSSHKey(gitEmail, keyPath);
+      rollback.add(() => fs.rm(keyPath, { force: true }));
+      rollback.add(() => fs.rm(`${keyPath}.pub`, { force: true }));
+      console.log(chalk.green(`✓ Generated key ${keyPath}`));
+    }
 
-  if (directory) {
-    profile.directory = await bindDirectory(directory, profile.gitconfigPath);
-    console.log(chalk.green(`✓ Repos under ${profile.directory} now use "${profileName}"`));
+    await saveHostBlock(alias, host.hostname, keyPath);
+    rollback.add(() => deleteHostBlock(alias));
+    console.log(chalk.green(`✓ SSH config: Host ${alias} → ${host.hostname}`));
+
+    profile.gitconfigPath = await writeProfileGitconfig(profile);
+    rollback.add(() => fs.rm(profile.gitconfigPath, { force: true }));
+
+    if (directory) {
+      profile.directory = await bindDirectory(directory, profile.gitconfigPath);
+      rollback.add(() => unbindDirectory(profile.directory));
+      console.log(chalk.green(`✓ Repos under ${profile.directory} now use "${profileName}"`));
+    }
+
+    if (makeDefault) {
+      const prevName = await getGitConfigValue("user.name");
+      const prevEmail = await getGitConfigValue("user.email");
+      await setIdentity("global", gitName, gitEmail);
+      rollback.add(() => restoreGlobalIdentity(prevName, prevEmail));
+      console.log(chalk.green("✓ Global git identity updated"));
+    }
+
+    agent = await registerSSHKey(keyPath);
+
+    await store.add(profile);
+  } catch (err) {
+    console.error(chalk.red("Setup failed — rolling back changes made so far."));
+    await rollback.run();
+    throw err;
   }
 
-  if (makeDefault) {
-    await setIdentity("global", gitName, gitEmail);
-    console.log(chalk.green("✓ Global git identity updated"));
-  }
-
-  const agent = await registerSSHKey(keyPath);
   if (!agent.added) {
     console.log(chalk.yellow(`! Key not added to ssh-agent. ${agent.hint}`));
     console.log(chalk.dim("  (Not blocking — the SSH config pins the key via IdentityFile.)"));
   }
-
-  await store.add(profile);
 
   if (!reusedKey) {
     console.log(chalk.green("\nSSH Public Key:\n"));
