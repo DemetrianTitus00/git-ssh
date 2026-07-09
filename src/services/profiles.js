@@ -29,6 +29,31 @@ export function findAliasOwner(profiles, alias) {
 }
 
 /**
+ * The profile whose bound directory contains cwd, or null. The most
+ * specific (longest) binding wins when bindings nest. Bound directories
+ * are stored normalized (forward slashes, trailing slash); cwd gets the
+ * same treatment here. Case sensitivity follows the filesystem — pass
+ * caseInsensitive=true on win32/darwin. Pure, exported for tests.
+ */
+export function profileForDirectory(
+  profiles,
+  cwd,
+  caseInsensitive = process.platform === "win32" || process.platform === "darwin"
+) {
+  let dir = cwd.replace(/\\/g, "/");
+  if (!dir.endsWith("/")) dir += "/";
+  const fold = (s) => (caseInsensitive ? s.toLowerCase() : s);
+
+  let best = null;
+  for (const profile of Object.values(profiles)) {
+    if (!profile.directory) continue;
+    if (!fold(dir).startsWith(fold(profile.directory))) continue;
+    if (!best || profile.directory.length > best.directory.length) best = profile;
+  }
+  return best;
+}
+
+/**
  * Profile store — a JSON file mapping profile names to:
  * { name, host, hostname, alias, keyPath, gitName, gitEmail,
  *   gitconfigPath, directory, settingsUrl, createdAt }
