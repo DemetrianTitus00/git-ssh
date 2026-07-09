@@ -24,6 +24,9 @@ npm install
 npm link   # exposes the git-ssh command
 ```
 
+If `git-ssh` is not recognized after linking — or your machine blocks PATH
+changes — see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
 ## Usage
 
 ### Create a profile
