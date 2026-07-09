@@ -8,13 +8,15 @@ import {
   listRemotes,
   getRemoteUrl,
   setRemoteUrl,
-  rewriteRemoteUrl
+  rewriteRemoteForProfile
 } from "../services/git.js";
 import { requireProfile } from "./_shared.js";
 
 export default async function useCommand(profileName) {
-  const profile = await requireProfile(new ProfileStore(), profileName);
+  const store = new ProfileStore();
+  const profile = await requireProfile(store, profileName);
   if (!profile) return;
+  const profiles = await store.load();
 
   if (!(await isInsideGitRepo())) {
     console.error(chalk.red("Not inside a git repository."));
@@ -33,7 +35,7 @@ export default async function useCommand(profileName) {
   let rewroteAny = false;
   for (const remote of await listRemotes()) {
     const url = await getRemoteUrl(remote);
-    const rewritten = rewriteRemoteUrl(url, profile.hostname, profile.alias);
+    const rewritten = rewriteRemoteForProfile(url, profile, profiles);
     if (!rewritten) continue;
 
     const doRewrite = await confirm({

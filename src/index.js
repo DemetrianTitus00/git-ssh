@@ -29,7 +29,7 @@ program
   .option("--test", "verify SSH connectivity after setup")
   .addHelpText(
     "after",
-    "\nWith --name, --email and --host all given, init runs without prompting."
+    "\nWith --name, --email and --host all given, init runs without prompting;\na failed --test handshake then exits 1 (the profile is still created)."
   )
   .action(initCommand);
 

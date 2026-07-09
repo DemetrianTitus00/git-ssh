@@ -1,11 +1,12 @@
-import { input, select } from "@inquirer/prompts";
+import { input, select, confirm } from "@inquirer/prompts";
 import chalk from "chalk";
 
-import { ProfileStore } from "../services/profiles.js";
+import { ProfileStore, findDirectoryOwner } from "../services/profiles.js";
 import {
   writeProfileGitconfig,
   bindDirectory,
-  unbindDirectory
+  unbindDirectory,
+  normalizeGitDir
 } from "../services/git.js";
 import { requireProfile, validateGitName, validateGitEmail } from "./_shared.js";
 
@@ -27,7 +28,7 @@ export default async function editCommand(profileName) {
     validate: validateGitEmail
   });
 
-  const binding = await select({
+  let binding = await select({
     message: profile.directory
       ? `Directory binding (currently ${profile.directory})`
       : "Directory binding (currently none)",
@@ -46,6 +47,27 @@ export default async function editCommand(profileName) {
         })
       : null;
 
+  // Taking over another profile's binding needs consent — it repoints
+  // the includeIf and clears that profile's directory field. Declining
+  // only skips the binding change; the identity edits still apply.
+  let stolenFrom = null;
+  if (newDirectory) {
+    const all = await store.load();
+    const dirOwner = findDirectoryOwner(all, normalizeGitDir(newDirectory));
+    if (dirOwner && dirOwner !== profileName) {
+      const steal = await confirm({
+        message: `That directory is currently bound to profile "${dirOwner}". Rebind it to "${profileName}"?`,
+        default: false
+      });
+      if (steal) {
+        stolenFrom = all[dirOwner];
+      } else {
+        console.log(chalk.yellow(`! Keeping the binding with "${dirOwner}" — directory binding unchanged.`));
+        binding = "keep";
+      }
+    }
+  }
+
   // ---- Apply ------------------------------------------------------------
   const updated = { ...profile, gitName, gitEmail };
 
@@ -59,11 +81,24 @@ export default async function editCommand(profileName) {
     delete updated.directory;
   }
   if (binding === "change") {
+    if (stolenFrom) {
+      // includeIf subsection names are case-sensitive — remove the old
+      // owner's key under its exact stored casing.
+      await unbindDirectory(stolenFrom.directory);
+    }
     updated.directory = await bindDirectory(newDirectory, updated.gitconfigPath);
-    console.log(chalk.green(`✓ Repos under ${updated.directory} now use "${profileName}"`));
   }
 
+  // Save the edited profile before clearing a stolen-from record, so at
+  // every intermediate point the directory has an owner in the store.
   await store.add(updated);
+  if (binding === "change" && stolenFrom) {
+    await store.add({ ...stolenFrom, directory: undefined });
+    console.log(chalk.yellow(`! Profile "${stolenFrom.name}" no longer owns ${updated.directory}`));
+  }
+  if (binding === "change") {
+    console.log(chalk.green(`✓ Repos under ${updated.directory} now use "${profileName}"`));
+  }
   console.log(chalk.green(`✓ Profile "${profileName}" updated`));
 
   if (gitEmail !== profile.gitEmail || gitName !== profile.gitName) {
