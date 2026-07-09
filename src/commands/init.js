@@ -177,6 +177,7 @@ export default async function initCommand() {
     gitName,
     gitEmail,
     settingsUrl: host.settingsUrl,
+    reusedKey,
     createdAt: new Date().toISOString()
   };
 
