@@ -25,7 +25,7 @@ export async function keyExists(keyPath) {
  * Generate an ed25519 key pair. Callers must check keyExists first and
  * get user consent — this never overwrites silently, it fails instead.
  */
-export async function generateSSHKey(email, keyPath) {
+export async function generateSSHKey(email, keyPath, passphrase = "") {
   if (await keyExists(keyPath)) {
     throw new Error(`Refusing to overwrite existing key at ${keyPath}`);
   }
@@ -36,7 +36,7 @@ export async function generateSSHKey(email, keyPath) {
     "-t", "ed25519",
     "-C", email,
     "-f", keyPath,
-    "-N", ""
+    "-N", passphrase
   ]);
 
   return keyPath;

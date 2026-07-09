@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { input, select, confirm } from "@inquirer/prompts";
+import { input, select, confirm, password } from "@inquirer/prompts";
 import chalk from "chalk";
 
 import {
@@ -184,6 +184,23 @@ export default async function initCommand(opts = {}) {
     }
   }
 
+  // Only for a key we are about to generate; a reused key already has
+  // whatever protection it has. Non-interactive runs keep no passphrase
+  // (a passphrase flag would leak into shell history).
+  let passphrase = "";
+  if (!keyPresent && !nonInteractive) {
+    for (;;) {
+      passphrase = await password({
+        message: "Key passphrase (Enter for none)",
+        mask: true
+      });
+      if (passphrase === "") break;
+      const again = await password({ message: "Confirm passphrase", mask: true });
+      if (again === passphrase) break;
+      console.log(chalk.yellow("Passphrases do not match — try again."));
+    }
+  }
+
   const bindDir =
     opts.dir !== undefined ||
     (nonInteractive
@@ -239,7 +256,7 @@ export default async function initCommand(opts = {}) {
   let agent;
   try {
     if (!reusedKey) {
-      await generateSSHKey(gitEmail, keyPath);
+      await generateSSHKey(gitEmail, keyPath, passphrase);
       rollback.add(() => fs.rm(keyPath, { force: true }));
       rollback.add(() => fs.rm(`${keyPath}.pub`, { force: true }));
       console.log(chalk.green(`✓ Generated key ${keyPath}`));
