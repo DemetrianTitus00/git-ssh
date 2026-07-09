@@ -5,6 +5,7 @@ import { Command } from "commander";
 import initCommand from "./commands/init.js";
 import listCommand from "./commands/list.js";
 import useCommand from "./commands/use.js";
+import editCommand from "./commands/edit.js";
 import testCommand from "./commands/test.js";
 import removeCommand from "./commands/remove.js";
 
@@ -29,6 +30,11 @@ program
   .command("use <profile>")
   .description("Apply a profile's identity to the current repository")
   .action(useCommand);
+
+program
+  .command("edit <profile>")
+  .description("Update a profile's git identity or directory binding")
+  .action(editCommand);
 
 program
   .command("test [profile]")

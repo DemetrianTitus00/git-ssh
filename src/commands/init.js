@@ -38,9 +38,7 @@ import {
   unbindDirectory
 } from "../services/git.js";
 import { Rollback } from "../utils/rollback.js";
-import { hasControlChars } from "../utils/validate.js";
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { validateGitName, validateGitEmail } from "./_shared.js";
 
 export default async function initCommand() {
   const store = new ProfileStore();
@@ -60,19 +58,13 @@ export default async function initCommand() {
   const gitName = await input({
     message: "Git name",
     default: (await getGitConfigValue("user.name")) ?? undefined,
-    validate: (value) => {
-      if (value.trim() === "") return "Name cannot be empty.";
-      if (hasControlChars(value)) {
-        return "Name cannot contain control characters or line breaks.";
-      }
-      return true;
-    }
+    validate: validateGitName
   });
 
   const gitEmail = await input({
     message: "Git email",
     default: (await getGitConfigValue("user.email")) ?? undefined,
-    validate: (value) => EMAIL_RE.test(value) || "Enter a valid email address."
+    validate: validateGitEmail
   });
 
   const hostChoice = await select({
