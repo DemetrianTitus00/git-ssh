@@ -41,7 +41,7 @@
 - [ ] **Step 1: Create the feature branch**
 
 ```bash
-git -C C:\dev\git-ssh checkout -b feat/key-algorithm
+git -C C:\Acensi\git-ssh checkout -b feat/key-algorithm
 ```
 
 - [ ] **Step 2: Write the failing tests**
