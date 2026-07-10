@@ -23,6 +23,8 @@ program
   .option("--git-name <name>", "git user.name (defaults to your global git config)")
   .option("--email <email>", "git user.email")
   .option("--host <host>", "github.com, gitlab.com, bitbucket.org or a custom hostname")
+  .option("--key-type <type>", "key algorithm: ed25519 (default), rsa, ecdsa, ed25519-sk, ecdsa-sk")
+  .option("--key-bits <n>", "RSA key size (4096, 3072, 2048) or ECDSA curve (384, 521, 256)")
   .option("--dir <directory>", "directory to bind to the profile")
   .option("--reuse-key", "adopt an existing key at the derived path instead of failing")
   .option("--make-default", "also set the identity as the global git default")

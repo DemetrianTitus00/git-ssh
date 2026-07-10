@@ -27,6 +27,12 @@ import {
   verifyConnection
 } from "../services/ssh.js";
 import {
+  KEY_TYPES,
+  resolveKeyTypeFlags,
+  fileTag,
+  keyTypeId
+} from "../services/keyTypes.js";
+import {
   saveHostBlock,
   deleteHostBlock,
   aliasBlockExists,
@@ -74,6 +80,13 @@ export default async function initCommand(opts = {}) {
     if (result !== true) throw new Error(`${flag}: ${result}`);
   }
   if (opts.host !== undefined) resolveHostFlag(opts.host); // throws on invalid, before any prompt
+
+  // Same eager pattern as --host: a bad --key-type/--key-bits combo
+  // throws here, before any prompt runs or state is touched.
+  const flaggedKey =
+    opts.keyType !== undefined || opts.keyBits !== undefined
+      ? resolveKeyTypeFlags(opts.keyType, opts.keyBits)
+      : null;
 
   const profileName =
     opts.name ??
@@ -127,7 +140,32 @@ export default async function initCommand(opts = {}) {
 
   const host = resolveHost(hostChoice, resolvedCustomHostname);
   const alias = hostAlias(host, profileName);
-  const keyPath = path.join(sshDir(), keyName(host, profileName));
+
+  // The chosen type shapes the derived key filename, so it must be
+  // resolved (flags, prompt, or default) before keyPath is computed.
+  let keySel;
+  if (flaggedKey) {
+    keySel = flaggedKey;
+  } else if (nonInteractive) {
+    keySel = { type: "ed25519", param: undefined };
+  } else {
+    const type = await select({
+      message: "Key type",
+      default: "ed25519",
+      choices: Object.entries(KEY_TYPES).map(([value, t]) => ({ value, name: t.label }))
+    });
+    const params = KEY_TYPES[type].params;
+    const param = params
+      ? await select({
+          message: params.name,
+          default: params.default,
+          choices: params.choices.map((value) => ({ value }))
+        })
+      : undefined;
+    keySel = { type, param };
+  }
+
+  const keyPath = path.join(sshDir(), keyName(host, profileName, fileTag(keySel.type, keySel.param)));
 
   // Aliases derive from the host's first DNS label, so different hosts
   // can produce the same alias — writing it would clobber the other
@@ -279,6 +317,7 @@ export default async function initCommand(opts = {}) {
     hostname: host.hostname,
     alias,
     keyPath,
+    keyType: keyTypeId(keySel.type, keySel.param),
     gitName,
     gitEmail,
     settingsUrl: host.settingsUrl,
@@ -289,7 +328,10 @@ export default async function initCommand(opts = {}) {
   let agent;
   try {
     if (!reusedKey) {
-      await generateSSHKey(gitEmail, keyPath, passphrase);
+      if (KEY_TYPES[keySel.type].hardware) {
+        console.log(chalk.dim("Touch your security key when it blinks — generation will wait for it."));
+      }
+      await generateSSHKey(gitEmail, keyPath, passphrase, keySel.type, keySel.param);
       rollback.add(() => fs.rm(keyPath, { force: true }));
       rollback.add(() => fs.rm(`${keyPath}.pub`, { force: true }));
       console.log(chalk.green(`✓ Generated key ${keyPath}`));
