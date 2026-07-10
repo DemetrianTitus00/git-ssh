@@ -17,12 +17,18 @@ export const KEY_TYPES = {
   "ed25519-sk": {
     label: "ed25519-sk (hardware security key)",
     params: null,
-    hardware: true
+    hardware: {
+      note: "Touch your security key when it blinks — generation will wait for it.",
+      hint: "plug it in and touch it when it blinks (requires OpenSSH 8.2+)"
+    }
   },
   "ecdsa-sk": {
     label: "ecdsa-sk (hardware security key)",
     params: null,
-    hardware: true
+    hardware: {
+      note: "Touch your security key when it blinks — generation will wait for it.",
+      hint: "plug it in and touch it when it blinks (requires OpenSSH 8.2+)"
+    }
   }
 };
 
@@ -77,7 +83,10 @@ export function keyTypeId(type, param) {
  */
 export function resolveKeyTypeFlags(rawType, rawBits) {
   if (rawType === undefined && rawBits !== undefined) {
-    throw new Error("--key-bits: requires --key-type (rsa or ecdsa).");
+    const parameterizedTypes = Object.keys(KEY_TYPES)
+      .filter((t) => KEY_TYPES[t].params)
+      .join(" or ");
+    throw new Error(`--key-bits: requires --key-type (${parameterizedTypes}).`);
   }
   const type = rawType === undefined ? "ed25519" : rawType.toLowerCase();
   const def = KEY_TYPES[type];
@@ -93,7 +102,7 @@ export function resolveKeyTypeFlags(rawType, rawBits) {
   const bits = Number(rawBits);
   if (!def.params.choices.includes(bits)) {
     throw new Error(
-      `--key-bits: invalid value for ${type}: ${rawBits}. Valid: ${[...def.params.choices].sort((a, b) => b - a).join(", ")}.`
+      `--key-bits: invalid value for ${type}: ${rawBits}. Valid: ${def.params.choices.join(", ")}.`
     );
   }
   return { type, param: bits };

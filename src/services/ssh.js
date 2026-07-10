@@ -49,8 +49,9 @@ export async function generateSSHKey(email, keyPath, passphrase = "", type = "ed
     // instead of dumping raw ssh-keygen stderr.
     if (KEY_TYPES[type]?.hardware) {
       throw new Error(
-        `Generating a ${type} key needs your security key: plug it in and touch it when it blinks (requires OpenSSH 8.2+).\n` +
-          (err.stderr || err.message || "")
+        `Generating a ${type} key needs your security key: ${KEY_TYPES[type].hardware.hint}.\n` +
+          (err.stderr || err.message || ""),
+        { cause: err }
       );
     }
     throw err;

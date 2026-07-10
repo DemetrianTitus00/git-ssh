@@ -141,6 +141,20 @@ export default async function initCommand(opts = {}) {
   const host = resolveHost(hostChoice, resolvedCustomHostname);
   const alias = hostAlias(host, profileName);
 
+  // Aliases derive from the host's first DNS label, so different hosts
+  // can produce the same alias — writing it would clobber the other
+  // profile's SSH block.
+  const aliasOwner = findAliasOwner(existing, alias);
+  if (aliasOwner) {
+    console.error(
+      chalk.red(
+        `SSH alias "${alias}" is already used by profile "${aliasOwner}". Pick a different profile name.`
+      )
+    );
+    process.exitCode = 1;
+    return;
+  }
+
   // The chosen type shapes the derived key filename, so it must be
   // resolved (flags, prompt, or default) before keyPath is computed.
   let keySel;
@@ -166,20 +180,6 @@ export default async function initCommand(opts = {}) {
   }
 
   const keyPath = path.join(sshDir(), keyName(host, profileName, fileTag(keySel.type, keySel.param)));
-
-  // Aliases derive from the host's first DNS label, so different hosts
-  // can produce the same alias — writing it would clobber the other
-  // profile's SSH block.
-  const aliasOwner = findAliasOwner(existing, alias);
-  if (aliasOwner) {
-    console.error(
-      chalk.red(
-        `SSH alias "${alias}" is already used by profile "${aliasOwner}". Pick a different profile name.`
-      )
-    );
-    process.exitCode = 1;
-    return;
-  }
 
   // ---- Gather every decision before touching the system ----------------
   // All interactive prompts happen here. A Ctrl+C at any prompt aborts
@@ -329,7 +329,7 @@ export default async function initCommand(opts = {}) {
   try {
     if (!reusedKey) {
       if (KEY_TYPES[keySel.type].hardware) {
-        console.log(chalk.dim("Touch your security key when it blinks — generation will wait for it."));
+        console.log(chalk.dim(KEY_TYPES[keySel.type].hardware.note));
       }
       await generateSSHKey(gitEmail, keyPath, passphrase, keySel.type, keySel.param);
       rollback.add(() => fs.rm(keyPath, { force: true }));
