@@ -37,11 +37,36 @@ git-ssh init
 
 Walks you through: profile name, git identity (defaults pulled from your current git config), host (GitHub / GitLab / Bitbucket / custom hostname). It then generates a key (or reuses an existing one with your consent), optionally passphrase-protected, writes the SSH config alias, optionally binds a directory, prints your public key with the host's settings URL, and offers to verify the connection. If setup fails partway, everything already written is rolled back.
 
-For scripts (dotfile bootstrap), pass `--name`, `--email` and `--host` and init runs without prompting; `--dir`, `--git-name`, `--reuse-key`, `--make-default` and `--test` opt in to the rest:
+For scripts (dotfile bootstrap), pass `--name`, `--email` and `--host` and init runs without prompting; `--dir`, `--git-name`, `--key-type`, `--key-bits`, `--reuse-key`, `--make-default` and `--test` opt in to the rest:
 
 ```bash
 git-ssh init --name work --email you@company.com --host github.com --dir ~/work
 ```
+
+**Flags:**
+- `--key-type <type>` — Key algorithm: `ed25519` (default), `rsa`, `ecdsa`, `ed25519-sk`, or `ecdsa-sk`.
+- `--key-bits <n>` — Key size (RSA bit size or ECDSA curve; see "Key types" below for valid values).
+
+### Key types
+
+`init` generates an ed25519 key by default. Accounts that mandate a
+specific algorithm (common in corporate environments) can pick another
+type interactively or via flags:
+
+| Type         | Parameter (`--key-bits`)          | Notes                              |
+| ------------ | --------------------------------- | ---------------------------------- |
+| `ed25519`    | —                                 | default                            |
+| `rsa`        | 4096 (default), 3072, 2048        | classic corporate requirement      |
+| `ecdsa`      | 384 (default), 521, 256           | NIST curves                        |
+| `ed25519-sk` | —                                 | hardware security key (FIDO touch) |
+| `ecdsa-sk`   | —                                 | hardware security key (FIDO touch) |
+
+```bash
+git-ssh init --name work --email me@corp.com --host github.com --key-type rsa --key-bits 4096
+```
+
+Hardware-backed `-sk` types need the security key plugged in (and touched)
+during generation, and OpenSSH 8.2 or newer.
 
 ### Day to day
 

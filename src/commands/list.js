@@ -19,7 +19,7 @@ export default async function listCommand() {
     console.log(chalk.bold(p.name) + marker);
     console.log(`  ${p.gitName} <${p.gitEmail}>`);
     console.log(`  host   ${p.hostname}  (clone via git@${p.alias}:)`);
-    console.log(`  key    ${p.keyPath}`);
+    console.log(`  key    ${p.keyPath}  (${p.keyType ?? "ed25519"})`);
     if (p.directory) console.log(`  bound  ${p.directory}`);
     console.log();
   }

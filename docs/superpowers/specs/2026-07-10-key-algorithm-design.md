@@ -66,8 +66,10 @@ through the registry, never against their own lists.
   "Curve:") with the registry default preselected.
 - Choosing an `-sk` type prints a dim note before generation:
   "Touch your security key when it blinks — generation will wait for it."
-- The prompt is skipped when an existing key is adopted via `--reuse-key`
-  (no generation happens).
+- The key-type choice always runs first — it determines the derived key
+  path (`id_<tag>_…`) that the reuse check then looks at. Adopting an
+  existing key (`--reuse-key` or the reuse confirm) skips generation and
+  the passphrase prompt, exactly as today — not the type choice.
 
 ### Non-interactive `init`
 
