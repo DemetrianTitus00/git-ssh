@@ -45,7 +45,7 @@ git-ssh init --name work --email you@company.com --host github.com --dir ~/work
 
 **Flags:**
 - `--key-type <type>` — Key algorithm: `ed25519` (default), `rsa`, `ecdsa`, `ed25519-sk`, or `ecdsa-sk`.
-- `--key-bits <n>` — Key size (RSA bit size or ECDSA curve; see "Key types" below for valid values).
+- `--key-bits <n>` — RSA key size (4096, 3072, 2048) or ECDSA curve (384, 521, 256).
 
 ### Key types
 
