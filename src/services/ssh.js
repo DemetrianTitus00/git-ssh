@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 
 import exec from "../utils/exec.js";
+import { KEY_TYPES, keygenArgs } from "./keyTypes.js";
 
 export function sshDir() {
   return path.join(os.homedir(), ".ssh");
@@ -21,23 +22,39 @@ export async function keyExists(keyPath) {
   }
 }
 
+/** Full ssh-keygen argv for a key generation. Pure, exported for tests —
+ * the -sk types can't run in CI (they need a physical token + touch), so
+ * this argv IS their tested contract. */
+export function keygenArgv(email, keyPath, passphrase, type = "ed25519", param) {
+  return [...keygenArgs(type, param), "-C", email, "-f", keyPath, "-N", passphrase];
+}
+
 /**
- * Generate an ed25519 key pair. Callers must check keyExists first and
- * get user consent — this never overwrites silently, it fails instead.
+ * Generate a key pair of the given type (default ed25519). Callers must
+ * check keyExists first and get user consent — this never overwrites
+ * silently, it fails instead.
  */
-export async function generateSSHKey(email, keyPath, passphrase = "") {
+export async function generateSSHKey(email, keyPath, passphrase = "", type = "ed25519", param) {
   if (await keyExists(keyPath)) {
     throw new Error(`Refusing to overwrite existing key at ${keyPath}`);
   }
 
   await ensureSshDir();
 
-  await exec("ssh-keygen", [
-    "-t", "ed25519",
-    "-C", email,
-    "-f", keyPath,
-    "-N", passphrase
-  ]);
+  try {
+    await exec("ssh-keygen", keygenArgv(email, keyPath, passphrase, type, param));
+  } catch (err) {
+    // Hardware-backed generation fails without a token present and
+    // touched, or on an OpenSSH build without FIDO support — say so
+    // instead of dumping raw ssh-keygen stderr.
+    if (KEY_TYPES[type]?.hardware) {
+      throw new Error(
+        `Generating a ${type} key needs your security key: plug it in and touch it when it blinks (requires OpenSSH 8.2+).\n` +
+          (err.stderr || err.message || "")
+      );
+    }
+    throw err;
+  }
 
   return keyPath;
 }

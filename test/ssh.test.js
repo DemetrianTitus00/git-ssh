@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { classifyAuthOutput, sshTestArgs, generateSSHKey } from "../src/services/ssh.js";
+import { classifyAuthOutput, sshTestArgs, generateSSHKey, keygenArgv } from "../src/services/ssh.js";
 import exec from "../src/utils/exec.js";
 
 test("generateSSHKey protects the key with the given passphrase", async () => {
@@ -51,3 +51,49 @@ test("rejects permission-denied output", () => {
 test("rejects empty output", () => {
   assert.ok(!classifyAuthOutput(""));
 });
+
+test("keygenArgv defaults reproduce today's ed25519 invocation exactly", () => {
+  assert.deepEqual(keygenArgv("t@example.com", "/keys/id_ed25519_github_work", ""), [
+    "-t", "ed25519",
+    "-C", "t@example.com",
+    "-f", "/keys/id_ed25519_github_work",
+    "-N", ""
+  ]);
+});
+
+test("keygenArgv pins the exact argv for hardware key types (no CI hardware — argv is the contract)", () => {
+  assert.deepEqual(keygenArgv("t@example.com", "/keys/id_ed25519_sk_github_work", "", "ed25519-sk"), [
+    "-t", "ed25519-sk",
+    "-C", "t@example.com",
+    "-f", "/keys/id_ed25519_sk_github_work",
+    "-N", ""
+  ]);
+  assert.deepEqual(keygenArgv("t@example.com", "/keys/id_ecdsa_sk_github_work", "", "ecdsa-sk"), [
+    "-t", "ecdsa-sk",
+    "-C", "t@example.com",
+    "-f", "/keys/id_ecdsa_sk_github_work",
+    "-N", ""
+  ]);
+});
+
+// One real key per software type (the spec's "one of each" requirement;
+// ed25519 is already generated for real by the passphrase test above).
+// RSA uses 2048 here purely for test speed — the default stays 4096.
+for (const [type, param, pubPrefix] of [
+  ["rsa", 2048, "ssh-rsa"],
+  ["ecdsa", 384, "ecdsa-sha2-nistp384"]
+]) {
+  test(`generateSSHKey generates a real ${type} key pair`, async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "git-ssh-key-"));
+    const keyPath = path.join(dir, `id_${type}`);
+    try {
+      await generateSSHKey("t@example.com", keyPath, "", type, param);
+      const pub = await fs.readFile(`${keyPath}.pub`, "utf8");
+      assert.ok(pub.startsWith(pubPrefix), `expected ${pubPrefix}, got: ${pub.slice(0, 40)}`);
+      // -l fails unless the private key file is a valid key.
+      await exec("ssh-keygen", ["-l", "-f", keyPath]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+}
