@@ -83,7 +83,8 @@ export function hostAlias(host, profileName) {
   return `${host.short}-${profileName}`;
 }
 
-/** Key file basename for a profile on a host, e.g. id_ed25519_github_work. */
-export function keyName(host, profileName) {
-  return `id_ed25519_${host.short}_${profileName}`;
+/** Key file basename for a profile on a host, e.g. id_ed25519_github_work
+ * or id_rsa4096_github_work. `tag` comes from keyTypes.fileTag(). */
+export function keyName(host, profileName, tag = "ed25519") {
+  return `id_${tag}_${host.short}_${profileName}`;
 }

@@ -58,3 +58,10 @@ test("alias and key name derive from host and profile", () => {
   assert.equal(hostAlias(host, "work"), "gitlab-work");
   assert.equal(keyName(host, "work"), "id_ed25519_gitlab_work");
 });
+
+test("keyName embeds the key-type tag, defaulting to ed25519", () => {
+  const host = KNOWN_HOSTS["github.com"];
+  assert.equal(keyName(host, "work"), "id_ed25519_github_work");
+  assert.equal(keyName(host, "work", "rsa4096"), "id_rsa4096_github_work");
+  assert.equal(keyName(host, "work", "ed25519_sk"), "id_ed25519_sk_github_work");
+});
