@@ -2,13 +2,13 @@
   "name": "git-ssh",
   "version": "2.2.0",
   "description": "Multi-identity Git + SSH profile manager",
-  "homepage": "https://github.com/DemetrianTitus00/git-ssh#readme",
+  "homepage": "https://github.com/RuneForgePrime/git-ssh#readme",
   "bugs": {
-    "url": "https://github.com/DemetrianTitus00/git-ssh/issues"
+    "url": "https://github.com/RuneForgePrime/git-ssh/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/DemetrianTitus00/git-ssh.git"
+    "url": "git+https://github.com/RuneForgePrime/git-ssh.git"
   },
   "license": "ISC",
   "author": "Demetrian Titus",
