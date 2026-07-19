@@ -86,6 +86,24 @@ export function rewriteRemoteForProfile(url, profile, profiles) {
   return null;
 }
 
+/**
+ * Parse a clone URL into { hostname, repoPath } — repoPath without a
+ * trailing .git or / — or null when it isn't a recognized git URL.
+ * Recognized forms: git@host:path, ssh://git@host/path, https://host/path.
+ * Explicit ports are rejected: an alias Host block doesn't carry them
+ * (same rule as rewriteRemoteUrl). Pure, exported for tests.
+ */
+export function parseRepoUrl(url) {
+  const m =
+    /^git@([^:/@\s]+):(.+)$/i.exec(url) ??
+    /^ssh:\/\/git@([^:/@\s]+)\/(.+)$/i.exec(url) ??
+    /^https:\/\/([^:/@\s]+)\/(.+)$/i.exec(url);
+  if (!m) return null;
+  const repoPath = m[2].replace(/\/+$/, "").replace(/\.git$/i, "");
+  if (repoPath === "" || /[?#]/.test(repoPath)) return null;
+  return { hostname: m[1], repoPath };
+}
+
 export async function listRemotes() {
   const { stdout } = await exec("git", ["remote"]);
   return stdout.split("\n").map((r) => r.trim()).filter(Boolean);
