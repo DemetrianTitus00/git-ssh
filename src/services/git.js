@@ -14,10 +14,11 @@ export async function getGitConfigValue(key, scope = "--global") {
   }
 }
 
-export async function setIdentity(scope, name, email) {
+export async function setIdentity(scope, name, email, cwd) {
   const flag = scope === "global" ? "--global" : "--local";
-  await exec("git", ["config", flag, "user.name", name]);
-  await exec("git", ["config", flag, "user.email", email]);
+  const options = cwd ? { cwd } : {};
+  await exec("git", ["config", flag, "user.name", name], options);
+  await exec("git", ["config", flag, "user.email", email], options);
 }
 
 /** Restore a global identity captured earlier; null values mean unset. */
@@ -84,6 +85,24 @@ export function rewriteRemoteForProfile(url, profile, profiles) {
   }
 
   return null;
+}
+
+/**
+ * Parse a clone URL into { hostname, repoPath } — repoPath without a
+ * trailing .git or / — or null when it isn't a recognized git URL.
+ * Recognized forms: git@host:path, ssh://git@host/path, https://host/path.
+ * Explicit ports are rejected: an alias Host block doesn't carry them
+ * (same rule as rewriteRemoteUrl). Pure, exported for tests.
+ */
+export function parseRepoUrl(url) {
+  const m =
+    /^git@([^:/@\s]+):(.+)$/i.exec(url) ??
+    /^ssh:\/\/git@([^:/@\s]+)\/(.+)$/i.exec(url) ??
+    /^https:\/\/([^:/@\s]+)\/(.+)$/i.exec(url);
+  if (!m) return null;
+  const repoPath = m[2].replace(/\/+$/, "").replace(/\.git$/i, "").replace(/\/+$/, "");
+  if (repoPath === "" || /[?#]/.test(repoPath)) return null;
+  return { hostname: m[1], repoPath };
 }
 
 export async function listRemotes() {

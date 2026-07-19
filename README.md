@@ -73,6 +73,7 @@ during generation, and OpenSSH 8.2 or newer.
 ```bash
 git-ssh list             # show all profiles; marks the one bound to the current directory
 git-ssh use work         # apply a profile to the current repo (identity + offer to rewrite remotes)
+git-ssh clone <url>      # clone with a chosen profile's key and identity
 git-ssh edit work        # change the git identity or directory binding
 git-ssh test [profile]   # verify SSH connectivity (all profiles if omitted)
 git-ssh remove work      # tear down a profile (key deletion asks separately)
@@ -80,13 +81,23 @@ git-ssh remove work      # tear down a profile (key deletion asks separately)
 
 ### Cloning
 
-Each profile gets an SSH alias, e.g. `github-work`:
+`git-ssh clone` clones through the right key and sets the identity in one step — paste any URL, SSH or https:
+
+```bash
+git-ssh clone https://github.com/acme/api.git             # picker, filtered to github profiles
+git-ssh clone git@github.com:acme/api.git api --profile work
+git-ssh clone https://github.com/acme/api.git -- --depth 1
+```
+
+The URL's host filters the profile list, and the profile bound to the target directory is pre-selected. `--profile` skips the picker (for scripts) and errors if its host doesn't match the URL. Everything after `--` goes to `git clone` untouched. The clone's remote uses the profile's SSH alias, and its local identity is set to the profile's, so it works outside bound directories too.
+
+Cloning manually works as before — each profile has an SSH alias, e.g. `github-work`:
 
 ```bash
 git clone git@github-work:acme/api.git
 ```
 
-Inside a bound directory you don't need the alias — normal URLs are rewritten automatically:
+Inside a bound directory even plain URLs are rewritten automatically:
 
 ```bash
 cd ~/work
