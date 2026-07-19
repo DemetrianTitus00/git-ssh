@@ -100,7 +100,7 @@ export function parseRepoUrl(url) {
     /^ssh:\/\/git@([^:/@\s]+)\/(.+)$/i.exec(url) ??
     /^https:\/\/([^:/@\s]+)\/(.+)$/i.exec(url);
   if (!m) return null;
-  const repoPath = m[2].replace(/\/+$/, "").replace(/\.git$/i, "");
+  const repoPath = m[2].replace(/\/+$/, "").replace(/\.git$/i, "").replace(/\/+$/, "");
   if (repoPath === "" || /[?#]/.test(repoPath)) return null;
   return { hostname: m[1], repoPath };
 }

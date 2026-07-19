@@ -13,6 +13,11 @@ test("parses scp-style SSH URLs", () => {
     hostname: "github.com",
     repoPath: "acme/api"
   });
+  // Strip order: a path ending in "/.git" must lose both suffixes.
+  assert.deepEqual(parseRepoUrl("git@github.com:acme/api/.git"), {
+    hostname: "github.com",
+    repoPath: "acme/api"
+  });
 });
 
 test("parses ssh:// URLs, including nested group paths", () => {

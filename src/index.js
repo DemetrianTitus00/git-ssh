@@ -14,7 +14,7 @@ const program = new Command();
 
 // commander folds operands after "--" into positional args ([dir] would
 // swallow "--depth"), so the split happens before it ever parses. Other
-// commands take no passthrough; stripping "--" is harmless for them.
+// commands take no passthrough; args after "--" are dropped for them.
 const { argv: ownArgv, passthrough } = splitDashDash(process.argv);
 
 program

@@ -40,7 +40,9 @@ export function cloneDestination(repoPath, dir, cwd) {
 /**
  * The URL git clone actually gets: SSH input keeps its form with the
  * host swapped for the alias; https input (no key involved) is rebuilt
- * as the scp-style alias form. Pure, exported for tests.
+ * as the scp-style alias form. Assumes the host's SSH repo path mirrors
+ * its https path (true for GitHub/GitLab/Bitbucket; hosts like Azure DevOps differ).
+ * Pure, exported for tests.
  */
 export function profileCloneUrl(url, parsed, profile) {
   return (
