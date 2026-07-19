@@ -14,10 +14,11 @@ export async function getGitConfigValue(key, scope = "--global") {
   }
 }
 
-export async function setIdentity(scope, name, email) {
+export async function setIdentity(scope, name, email, cwd) {
   const flag = scope === "global" ? "--global" : "--local";
-  await exec("git", ["config", flag, "user.name", name]);
-  await exec("git", ["config", flag, "user.email", email]);
+  const options = cwd ? { cwd } : {};
+  await exec("git", ["config", flag, "user.name", name], options);
+  await exec("git", ["config", flag, "user.email", email], options);
 }
 
 /** Restore a global identity captured earlier; null values mean unset. */
