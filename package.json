@@ -1,6 +1,6 @@
 {
   "name": "git-ssh",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Multi-identity Git + SSH profile manager",
   "homepage": "https://github.com/DemetrianTitus00/git-ssh#readme",
   "bugs": {

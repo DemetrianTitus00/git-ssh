@@ -20,7 +20,7 @@ const { argv: ownArgv, passthrough } = splitDashDash(process.argv);
 program
   .name("git-ssh")
   .description("Multi-identity Git + SSH profile manager")
-  .version("2.1.0");
+  .version("2.2.0");
 
 program
   .command("init")
