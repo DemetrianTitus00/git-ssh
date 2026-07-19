@@ -1,7 +1,12 @@
 import path from "node:path";
 
-import { profileForDirectory } from "../services/profiles.js";
-import { rewriteRemoteUrl } from "../services/git.js";
+import { select } from "@inquirer/prompts";
+import chalk from "chalk";
+
+import { ProfileStore, profileForDirectory } from "../services/profiles.js";
+import { parseRepoUrl, rewriteRemoteUrl, setIdentity } from "../services/git.js";
+import { execLive } from "../utils/exec.js";
+import { requireProfile } from "./_shared.js";
 
 /**
  * Split argv at the first "--": everything after it goes to git clone
@@ -52,4 +57,89 @@ export function profileCloneUrl(url, parsed, profile) {
 export function defaultProfileName(candidates, destDir) {
   const byName = Object.fromEntries(candidates.map((p) => [p.name, p]));
   return (profileForDirectory(byName, destDir) ?? candidates[0]).name;
+}
+
+export default async function cloneCommand(url, dir, opts = {}, passthrough = []) {
+  const parsed = parseRepoUrl(url);
+  if (!parsed) {
+    console.error(
+      chalk.red(
+        `Unrecognized repository URL: ${url}\n` +
+          "Expected git@host:owner/repo.git, ssh://git@host/owner/repo.git or https://host/owner/repo."
+      )
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  const store = new ProfileStore();
+  const profiles = await store.load();
+  const dest = cloneDestination(parsed.repoPath, dir, process.cwd());
+
+  let profile;
+  if (opts.profile) {
+    profile = await requireProfile(store, opts.profile);
+    if (!profile) return;
+    if (profile.hostname.toLowerCase() !== parsed.hostname.toLowerCase()) {
+      console.error(
+        chalk.red(
+          `Profile "${profile.name}" is for ${profile.hostname}, but the URL points at ${parsed.hostname}.`
+        )
+      );
+      process.exitCode = 1;
+      return;
+    }
+  } else {
+    const candidates = matchingProfiles(profiles, parsed.hostname);
+    if (candidates.length === 0) {
+      console.error(
+        chalk.red(`No profile for host ${parsed.hostname}. Create one with: git-ssh init`)
+      );
+      process.exitCode = 1;
+      return;
+    }
+    // A single candidate still prompts — the picker doubles as the
+    // "about to clone with this identity" confirmation.
+    const name = await select({
+      message: "Clone with profile",
+      default: defaultProfileName(candidates, dest),
+      choices: candidates.map((p) => ({
+        value: p.name,
+        name: `${p.name} — ${p.gitName} <${p.gitEmail}>`
+      }))
+    });
+    profile = profiles[name];
+  }
+
+  const cloneUrl = profileCloneUrl(url, parsed, profile);
+  const code = await execLive("git", [
+    "clone",
+    cloneUrl,
+    ...(dir ? [dir] : []),
+    ...passthrough
+  ]);
+  if (code !== 0) {
+    // git already printed why; a partial clone dir is git's to clean up.
+    process.exitCode = 1;
+    return;
+  }
+
+  try {
+    await setIdentity("local", profile.gitName, profile.gitEmail, dest);
+  } catch (err) {
+    console.error(
+      chalk.red(
+        `Cloned, but setting the identity failed: ${err.message}\n` +
+          "Run manually:\n" +
+          `  git -C "${dest}" config user.name "${profile.gitName}"\n` +
+          `  git -C "${dest}" config user.email "${profile.gitEmail}"`
+      )
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  console.log(chalk.green(`✓ Cloned with profile "${profile.name}"`));
+  console.log(chalk.green(`✓ Commits as ${profile.gitName} <${profile.gitEmail}>`));
+  console.log(chalk.dim(`  Remote: ${cloneUrl}`));
 }
